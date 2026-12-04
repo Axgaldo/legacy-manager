@@ -22,6 +22,7 @@ import PropertyTenantsPanel from '@/features/tenants/PropertyTenantsPanel'
 import { countDocumentsByTenant, migratePropertyTenants, subscribeToAllTenantDocuments, subscribeToTenants } from '@/features/tenants/tenantsService'
 import { propertySlug } from '@/utils/slugs'
 import { useOwnerDirectory } from '@/hooks/useOwnerDirectory'
+import { useOwners } from '@/features/owners/OwnerProvider'
 import { useMoney } from '@/features/privacy/money'
 import { MANUAL_STATUS_OPTIONS, RENT_STATUS_META, resolveAutoRentStatus, resolveRentStatus } from './rentPaymentStatus'
 
@@ -66,6 +67,7 @@ function ReceivedAmountInput({ value, onCommit, className }: { value: number; on
 export default function PropertyDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { owners, defaultOwner } = useOwnerDirectory()
+  const { resolveName } = useOwners()
   const navigate = useNavigate()
   const propertyIdRef = useRef<string | null>(null)
   const { user } = useAuth()
@@ -431,7 +433,7 @@ export default function PropertyDetailPage() {
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold text-slate-100">{property.name}</h1>
             <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-teal-200 border border-slate-700">
-              👤 {property.owner || 'Gabriel'}
+              👤 {resolveName(property.ownerId, property.owner)}
             </span>
             <span
               className={`px-2.5 py-1 rounded-full text-xs font-bold border ${

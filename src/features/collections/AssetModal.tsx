@@ -4,6 +4,8 @@ import { createAsset, updateAsset } from './assetsService'
 import { compressImageToWebP } from '@/utils/imageCompression'
 import { getHistoricalEraFromYear } from '@/utils/historicalEras'
 import { resolveOwnerName } from '@/utils/owners'
+import { useOwners } from '@/features/owners/OwnerProvider'
+import { ensureOwnerByName } from '@/features/owners/ownersService'
 import PrivateStorageImage from '@/components/ui/PrivateStorageImage'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { NumismaticaFields } from './NumismaticaFields'
@@ -221,6 +223,7 @@ export default function AssetModal({
 }: AssetModalProps) {
   const [name, setName] = useState('')
   const [owner, setOwner] = useState('')
+  const { resolveName, ownerIdForName } = useOwners()
   const [category, setCategory] = useState<AssetCategory>(defaultCategory)
   const [year, setYear] = useState('')
   const [placeOfOrigin, setPlaceOfOrigin] = useState('')
@@ -305,7 +308,7 @@ export default function AssetModal({
         .filter((tag): tag is string => Boolean(tag?.trim()))
 
     setName(assetToEdit.name)
-    setOwner(assetToEdit.owner || '')
+    setOwner(resolveName(assetToEdit.ownerId, assetToEdit.owner))
     setCategory(assetToEdit.category || defaultCategory)
     setYear(toInputValue(assetToEdit.year))
     setPlaceOfOrigin(assetToEdit.placeOfOrigin || assetToEdit.country || '')
@@ -316,7 +319,7 @@ export default function AssetModal({
     setNotes(assetToEdit.notes || '')
     setPhotos(assetToEdit.photos || [])
     setNumismaticaData(buildNumismaticaData(assetToEdit))
-  }, [assetToEdit, defaultCategory, isOpen])
+  }, [assetToEdit, defaultCategory, isOpen, resolveName])
 
   if (!isOpen) return null
 
@@ -434,6 +437,16 @@ export default function AssetModal({
       return
     }
 
+    let ownerEntity: { id: string; name: string }
+    try {
+      const ownerName = resolveOwnerName(owner, owners, defaultOwner)
+      const knownOwnerId = ownerIdForName(ownerName)
+      ownerEntity = knownOwnerId ? { id: knownOwnerId, name: ownerName } : await ensureOwnerByName(ownerName)
+    } catch (error) {
+      setErrorMsg(`No se pudo guardar el propietario: ${error instanceof Error ? error.message : 'Error desconocido'}`)
+      return
+    }
+
     setIsLoading(true)
     setErrorMsg('')
     const num = numismaticaData
@@ -474,7 +487,8 @@ export default function AssetModal({
 
     const payload: Omit<AssetItem, 'id' | 'createdAt' | 'updatedAt'> = {
       name: isNumismatica ? (isMedalAsset ? medalName : coinName) : name.trim(),
-      owner: resolveOwnerName(owner, owners, defaultOwner),
+      owner: ownerEntity.name,
+      ownerId: ownerEntity.id,
       category: isNumismatica ? 'numismatica' : category,
       tags: tagsList,
       description: assetToEdit?.description ?? '',

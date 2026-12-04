@@ -32,6 +32,7 @@ export function subscribeToAssets(
       id,
       name: asString(data.name),
       owner: asString(data.owner, 'Gabriel'),
+      ownerId: asString(data.ownerId) || undefined,
           category: normalizeAssetCategory(data.category),
           tags: Array.isArray(data.tags)
             ? asStringArray(data.tags)

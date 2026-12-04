@@ -53,6 +53,7 @@ function AssetList({
   sortBy = 'name',
   collection = 'objetos',
   pageLabelFor,
+  ownerNameFor,
 }: {
   assets: AssetItem[]
   onOpen: (asset: AssetItem) => void
@@ -63,14 +64,16 @@ function AssetList({
   collection?: CollectionKey
   /** Etiqueta única de contenedor (desambigua álbumes homónimos). */
   pageLabelFor?: (asset: AssetItem) => string
+  /** Nombre actual del propietario (la entidad manda sobre el campo heredado). */
+  ownerNameFor?: (asset: AssetItem) => string
 }) {
   const PAGE_SIZE = 200
   const [limit, setLimit] = useState(PAGE_SIZE)
   const money = useMoney()
   const isNumismaticaView = collection === 'numismatica'
   const groups = useMemo(
-    () => groupNumismaticaAssets(sortNumismaticaAssets(assets, sortBy), groupBy, pageLabelFor),
-    [assets, groupBy, sortBy, pageLabelFor],
+    () => groupNumismaticaAssets(sortNumismaticaAssets(assets, sortBy), groupBy, pageLabelFor, ownerNameFor),
+    [assets, groupBy, sortBy, pageLabelFor, ownerNameFor],
   )
 
   useEffect(() => {

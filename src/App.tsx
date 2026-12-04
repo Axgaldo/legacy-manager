@@ -5,6 +5,7 @@ import PrivateRoute       from '@/features/auth/PrivateRoute'
 import AppLayout          from '@/components/layout/AppLayout'
 import PageLoader         from '@/components/ui/PageLoader'
 import { PrivacyProvider } from '@/features/privacy/PrivacyProvider'
+import { OwnerProvider } from '@/features/owners/OwnerProvider'
 import { ToastProvider } from '@/components/ui/ToastProvider'
 
 // Cada pantalla se descarga bajo demanda: el primer render solo necesita el
@@ -37,7 +38,9 @@ export default function App() {
               <PrivateRoute>
                 <PrivacyProvider>
                   <ToastProvider>
-                    <AppLayout />
+                    <OwnerProvider>
+                      <AppLayout />
+                    </OwnerProvider>
                   </ToastProvider>
                 </PrivacyProvider>
               </PrivateRoute>

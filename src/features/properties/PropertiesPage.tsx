@@ -16,6 +16,7 @@ import { isRentApplicableForMonth, rentAmountForMonth } from './rentRates'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { propertySlug } from '@/utils/slugs'
 import { getDefaultOwner, getOwnerOptions } from '@/utils/owners'
+import { useOwners } from '@/features/owners/OwnerProvider'
 import { useMoney } from '@/features/privacy/money'
 import { useToast } from '@/components/ui/ToastProvider'
 import TenantsPage from '@/features/tenants/TenantsPage'
@@ -136,8 +137,9 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   useEffect(() => subscribeToTenants(setTenants, (error) => console.error('No se pudieron cargar los inquilinos:', error)), [])
   useEffect(() => subscribeToAllRecurringExpenseSchedules(setRecurringSchedules, (error) => console.error('No se pudieron cargar los gastos periódicos:', error)), [])
 
-  const ownerOptions = useMemo(() => getOwnerOptions(properties, assets), [properties, assets])
-  const defaultOwner = useMemo(() => getDefaultOwner(properties, assets), [properties, assets])
+  const { owners, resolveName } = useOwners()
+  const ownerOptions = useMemo(() => getOwnerOptions(properties, assets, owners), [properties, assets, owners])
+  const defaultOwner = getDefaultOwner(ownerOptions)
 
   useEffect(() => {
     return subscribeToPaymentsThroughYear(new Date().getFullYear(), setRentPayments, (error) => {
@@ -243,7 +245,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const filteredProperties = useMemo(() => {
     return properties.filter((p) => {
       const matchesStatus = statusFilter === 'all' || p.status === statusFilter
-      const matchesOwner = ownerFilter === 'all' || (p.owner || 'Gabriel') === ownerFilter
+      const ownerName = resolveName(p.ownerId, p.owner)
+      const matchesOwner = ownerFilter === 'all' || ownerName === ownerFilter
       const query = searchQuery.toLowerCase().trim()
       const matchesSearch =
         !query ||
@@ -251,19 +254,19 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
         p.address.toLowerCase().includes(query) ||
         p.city.toLowerCase().includes(query) ||
         tenantNamesFor(p).some((tenantName) => tenantName.toLowerCase().includes(query)) ||
-        (p.owner && p.owner.toLowerCase().includes(query))
+        ownerName.toLowerCase().includes(query)
 
       return matchesStatus && matchesOwner && matchesSearch
     })
-  }, [properties, statusFilter, ownerFilter, searchQuery, tenantNamesFor])
+  }, [properties, statusFilter, ownerFilter, searchQuery, tenantNamesFor, resolveName])
 
   const sortedProperties = useMemo(
     () => sortProperties(filteredProperties, sortBy),
     [filteredProperties, sortBy],
   )
   const propertyGroups = useMemo(
-    () => groupProperties(sortedProperties, groupBy),
-    [sortedProperties, groupBy],
+    () => groupProperties(sortedProperties, groupBy, resolveName),
+    [sortedProperties, groupBy, resolveName],
   )
 
   const handleOpenAddModal = () => {
@@ -415,7 +418,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
             Todos ({properties.length})
           </button>
           {ownerOptions.map(({ name: o }) => {
-            const count = properties.filter((p) => (p.owner || 'Gabriel') === o).length
+            const count = properties.filter((p) => resolveName(p.ownerId, p.owner) === o).length
             return (
               <button
                 key={o}
@@ -590,7 +593,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                       </p>
                       <div className="mt-1">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 text-teal-200 text-[10px] font-bold border border-slate-700">
-                          👤 {prop.owner || 'Gabriel'}
+                          👤 {resolveName(prop.ownerId, prop.owner)}
                         </span>
                       </div>
                     </div>
@@ -719,7 +722,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       <PropertyModal
         isOpen={isModalOpen}
         propertyToEdit={editingProperty}
-        owners={ownerOptions.map((owner) => owner.name)}
+        owners={owners.map((owner) => owner.name)}
         defaultOwner={defaultOwner}
         onClose={() => setIsModalOpen(false)}
         onSaved={() => {}}

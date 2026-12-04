@@ -1,12 +1,13 @@
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
-import { AssetItem, Expense, Property, RecurringExpenseOccurrence, RecurringExpenseSchedule } from '@/types'
+import { AssetItem, Expense, Owner, Property, RecurringExpenseOccurrence, RecurringExpenseSchedule } from '@/types'
 import { isRentApplicableForMonth } from '@/features/properties/rentRates'
 import { isScheduleDueInMonth, occurrenceIdFor } from '@/features/properties/recurringExpensesLogic'
 import { assetValue, locationLabel, yearLabel } from '@/features/collections/numismaticaUi'
 import { getCategoryInfo } from '@/features/collections/assetCategories'
 import { slugify } from '@/utils/slugs'
 import { toCsv } from '@/utils/csv'
+import { buildOwnerResolver } from '@/utils/owners'
 import { markBackupDone } from './backupReminder'
 
 /**
@@ -17,6 +18,7 @@ import { markBackupDone } from './backupReminder'
 
 const BACKUP_COLLECTIONS = [
   'properties',
+  'owners',
   'assets',
   'tenants',
   'tenantDocuments',
@@ -77,18 +79,29 @@ export async function downloadFiscalYearCsv(
   year: number,
   filters: { owner?: string; province?: string } = {},
 ): Promise<{ properties: number }> {
-  const [propertiesSnap, paymentsSnap, expensesSnap, schedulesSnap, occurrencesSnap] = await Promise.all([
+  const [propertiesSnap, ownersSnap, paymentsSnap, expensesSnap, schedulesSnap, occurrencesSnap] = await Promise.all([
     getDocs(collection(db, 'properties')),
+    getDocs(collection(db, 'owners')),
     getDocs(query(collection(db, 'rentPayments'), where('year', '==', year))),
     getDocs(query(collection(db, 'expenses'), where('year', '==', year))),
     getDocs(collection(db, 'recurringExpenseSchedules')),
     getDocs(query(collection(db, 'recurringExpenseOccurrences'), where('year', '==', year))),
   ])
 
+  const owners: Owner[] = ownersSnap.docs.map((doc) => {
+    const data = doc.data()
+    return {
+      id: doc.id,
+      name: String(data.name ?? '').trim() || 'Sin nombre',
+      notes: typeof data.notes === 'string' ? data.notes : undefined,
+    }
+  })
+  const resolveOwner = buildOwnerResolver(owners)
+
   const properties = propertiesSnap.docs
     .map((doc) => ({ id: doc.id, ...(doc.data() as Partial<Property>) }))
     .filter((property) => (
-      (!filters.owner || (property.owner ?? 'Gabriel') === filters.owner)
+      (!filters.owner || resolveOwner(property.ownerId, property.owner) === filters.owner)
       && (!filters.province || property.province === filters.province)
     ))
   const payments = paymentsSnap.docs.map((doc) => doc.data())
@@ -131,7 +144,7 @@ export async function downloadFiscalYearCsv(
 
     return [
       property.name ?? 'Inmueble',
-      property.owner ?? 'Gabriel',
+      resolveOwner(property.ownerId, property.owner),
       Math.round(received * 100) / 100,
       ...CATEGORIES.map((category) => Math.round((byCategory.get(category) ?? 0) * 100) / 100),
       Math.round((byCategory.get('otros') ?? 0) * 100) / 100,
@@ -157,11 +170,21 @@ export async function downloadFiscalYearCsv(
 }
 
 /** Inventario completo de bienes en CSV. */
-export function downloadAssetsCsv(assets: AssetItem[]): void {
+export async function downloadAssetsCsv(assets: AssetItem[]): Promise<void> {
+  const ownersSnap = await getDocs(collection(db, 'owners'))
+  const owners: Owner[] = ownersSnap.docs.map((doc) => {
+    const data = doc.data()
+    return {
+      id: doc.id,
+      name: String(data.name ?? '').trim() || 'Sin nombre',
+    }
+  })
+  const resolveOwner = buildOwnerResolver(owners)
+
   const rows = assets.map((asset) => ([
     getCategoryInfo(asset.category).label,
     asset.name,
-    asset.owner || 'Gabriel',
+    resolveOwner(asset.ownerId, asset.owner),
     yearLabel(asset),
     asset.material || '',
     asset.conservationState || '',

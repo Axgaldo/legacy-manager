@@ -19,7 +19,7 @@
 - src/features/properties: Property management, rent rates, expenses.
 - src/features/properties/contracts: Contract management, PDF handling, and addenda.
 - src/features/tenants: Independent tenant directory, documents and property links.
-- src/features/owners: Página `/propietarios`, resumen patrimonial por titular y renombrado de propietarios.
+- src/features/owners: Entidades de propietario (`owners`), página `/propietarios`, resumen patrimonial por titular, alta/baja y renombrado sin tocar sus inmuebles ni bienes.
 - src/features/trash: Papelera (borrado suave), purga manual y página `/papelera`.
 - src/features/privacy: Modo incógnito (PrivacyProvider) y formato central de importes (`useMoney`).
 - src/lib: Firebase initialization and storage utilities.
@@ -74,6 +74,7 @@
 - **Suscripciones**: todas pasan por `subscribeToCollection` (`src/lib/firestoreSubscriptions.ts`), que aplica mapeo, filtro de papelera, orden y errores en un solo sitio. No volver a escribir `onSnapshot` + `snapshot.docs.map` en cada servicio; si hace falta una consulta nueva, se le pasan `constraints` (`where`, `orderBy`…).
 - **Conversión**: los mappers usan `src/utils/coerce.ts` (`asString`, `asNumber`, `asNumberOr`, `asBoolean`, `asStringArray`, `asIsoDate`). Nunca `Number(valor)` directo sobre un campo de Firestore sin comprobar finitud: un documento antiguo o corrupto no debe pintar `NaN €` en fiscal ni romper una comparación.
 - **Papelera**: el filtro va en la suscripción (`filter: (data) => !data.deletedAt`, o `!data.isDeleted` en contratos), no en cada componente.
+- **Propietarios**: son entidades de `owners`; inmuebles y bienes guardan `ownerId` (el campo `owner` es solo el nombre heredado). Para mostrar o filtrar por propietario se usa `useOwners().resolveName(ownerId, owner)`, nunca el campo crudo. Renombrar toca **solo** el documento de `owners`; prohibido recorrer y reescribir inmuebles y bienes. `ensureOwnersMigrated` rellena los datos antiguos una vez por navegador.
 
 ## Modales y accesibilidad
 
@@ -97,7 +98,7 @@
 
 - `uploadPrivateStorageBlob` sube con `Cache-Control: private, max-age=31536000, immutable`: los nombres llevan UUID y las reglas impiden sobrescribir. **Solo afecta a subidas nuevas**; las fotos y PDFs antiguos conservan `no-store` porque `allow update` es `false` en Storage. Para aprovecharlo en los antiguos hay que volver a subirlos (encaja con las miniaturas pendientes).
 - **Exportaciones ZIP**: `src/features/backup/documentsExport.ts` + `src/utils/zip.ts` (ZIP propio, sin dependencias, método *store*). Descarga los archivos con la sesión del usuario; nunca genera URLs públicas. Incluye `LEEME.txt` con el contexto.
-- El backup JSON cubre 11 colecciones, pero **no** los archivos de Storage: para eso están los ZIP por inmueble y por bien.
+- El backup JSON cubre 12 colecciones, pero **no** los archivos de Storage: para eso están los ZIP por inmueble y por bien.
 
 ## PWA y service worker
 
@@ -109,7 +110,7 @@
 ## Tests (Vitest)
 
 - `npm test` (una pasada) y `npm run test:watch`. Vitest 3 usa `vite.config.ts` y el alias `@`, sin configuración extra.
-- Cubierto: `recurringExpensesLogic` (prorrateo IBI/12, vencimientos, media mensual), `rentRates` (tramos, meses sin alquiler), `numbers` (miles), `csv` (escapado, BOM, decimales), `money` (formato y máscaras del modo incógnito), `zip` (cabeceras, CRC32, nombres seguros), `backupReminder` (60 días, fecha inválida, reloj adelantado), `coerce` (conversión defensiva), `propertyReminders` (ventana de 60 días, atrasos), `annualComparison` (agregados por año), `containers` (colisiones de álbumes, países y origen), preferencias de lista (país/álbum/vista) y `propertyList` (orden A-Z/Z-A y agrupación de inmuebles) y `ownerSummary` (totales por propietario). **96 tests.**
+- Cubierto: `recurringExpensesLogic` (prorrateo IBI/12, vencimientos, media mensual), `rentRates` (tramos, meses sin alquiler), `numbers` (miles), `csv` (escapado, BOM, decimales), `money` (formato y máscaras del modo incógnito), `zip` (cabeceras, CRC32, nombres seguros), `backupReminder` (60 días, fecha inválida, reloj adelantado), `coerce` (conversión defensiva), `propertyReminders` (ventana de 60 días, atrasos), `annualComparison` (agregados por año), `containers` (colisiones de álbumes, países y origen), preferencias de lista (país/álbum/vista) y `propertyList` (orden A-Z/Z-A y agrupación de inmuebles) y `ownerSummary` (totales por propietario) y `owners` (resolución entidad → nombre heredado). **101 tests.**
 - Son tests de **lógica pura**: no tocan Firebase, DOM ni red, y no hay E2E. Hay que lanzarlos a mano antes de commitear cambios de dinero o cálculos.
 - **CI**: `.github/workflows/ci.yml` ejecuta `npm test`, `npm run lint` y `npm run build` en cada push y pull request (independiente del workflow de despliegue).
 - Si un test falla tras un cambio de modelo, se actualiza junto con la lógica y se explica en el commit; nunca se borra el test para "arreglarlo".
@@ -186,7 +187,8 @@
     - **1.24.0:** **Álbumes en Numismática**. Filtro por **país/origen** (`pais`), filtro por **álbum** (`album`) y orden por país. **Vista Álbumes** (`vista=albumes`, solo Numismática) con una tarjeta por álbum (toda la tarjeta es el botón); aplica el filtro y vuelve a la lista. Las colisiones de nombre tipo `Álbum 1 · Hoja 1` se separan por `import_source` y país dominante (República/Imperio), mientras que contenedores con nombre propio como «Varios países» siguen siendo uno aunque lleguen en varios archivos. Sin cambios en Firestore; sin fotos de portada hasta que existan miniaturas.
     - **1.24.1:** **Jerarquía álbum → hojas**. Corrige 1.24.0: las páginas «Álbum N · Hoja M» ya no son álbumes independientes; se agrupan en su álbum físico, de modo que «Álbum 1 · Imperio Romano» contiene todas sus hojas y «Álbum 1 · República Romana» las suyas. Un álbum moderno «Álbum 1» sin hojas sigue siendo otra entrada. El filtro de álbum y las tarjetas usan el álbum; la lista sigue agrupando por hoja dentro del álbum. Validado con los datos de `_import`: Imperio/República se separan por país y «Varios países» sigue siendo un solo álbum de 94 piezas. 87 tests.
     - **1.25.0:** **Orden y agrupación de inmuebles**. Listado ordenado por nombre **A-Z por defecto** o Z-A, y agrupable por **tipo de inmueble** (orden canónico Piso, Casa, Local, Garaje, Trastero, Finca) o **propietario**. Selectores con la misma filosofía que Bienes: estado en la URL (`agrupar`, `orden`, `propietario`) y en `localStorage`. La lógica vive en `propertyList.ts` (pura y con tests). El filtro de propietario ahora viaja en la URL, listo para enlazar desde la futura página de Propietarios.
-    - **1.26.0:** **Página de Propietarios** (`/propietarios`, entrada principal en la barra lateral). Resumen por titular con totales, gráfica de patrimonio (inmuebles vs bienes, oculta en modo incógnito) y tarjetas: cada bloque de Inmuebles/Bienes enlaza a su sección con `?propietario=` aplicado. Botón ✎ para **renombrar** un propietario (solo el nombre): actualiza `owner` en todos sus inmuebles y bienes, incluidos los de la papelera, en lotes de 400; si el nombre ya existe, se fusionan. Los propietarios se derivan de los datos (`owner`), no hay colección propia.
+    - **2.0.0:** **Propietarios como entidad** (cambio mayor del modelo). Nueva colección `owners` (`name`, `nameLower`, `notes`) y `ownerId` en `properties` y `assets`; el campo `owner` se conserva como nombre heredado/respaldo solo para migración y exportaciones antiguas. Renombrar un propietario ya **no recorre ni reescribe** sus inmuebles y bienes: cambia un único documento y toda la app resuelve el nombre con `OwnerProvider`. Se pueden **crear** y **eliminar** propietarios (solo si no tienen inmuebles ni bienes); renombrar a un nombre existente se rechaza en vez de fusionar. **Migración automática idempotente** al arrancar (`ensureOwnersMigrated`, una vez por navegador): crea una entidad por cada nombre heredado, rellena `ownerId` por lotes de 400 y no toca los documentos ya migrados. Formularios de inmueble y bien guardan `ownerId` y el nombre actual. El resumen, los filtros, la búsqueda global, la papelera, el CSV fiscal y el de inventario resuelven el nombre desde la entidad. El backup JSON incluye `owners`.
+    - **1.26.0:** **Página de Propietarios** (`/propietarios`, entrada principal en la barra lateral). Resumen por titular con totales, gráfica de patrimonio (inmuebles vs bienes, oculta en modo incógnito) y tarjetas: cada bloque de Inmuebles/Bienes enlaza a su sección con `?propietario=` aplicado. Primera versión del renombrado (se sustituye en 2.0.0 por entidades).
 
 ---
 

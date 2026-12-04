@@ -250,7 +250,7 @@ export default function HomePage() {
         const result = await downloadFiscalYearCsv(fiscalYear)
         toast.showToast(`Resumen fiscal ${fiscalYear} descargado (${result.properties} inmueble(s)).`, { kind: 'success' })
       } else {
-        downloadAssetsCsv(assets)
+        await downloadAssetsCsv(assets)
         toast.showToast(`Inventario descargado: ${assets.length} pieza(s) en CSV.`, { kind: 'success' })
       }
     } catch (backupError) {

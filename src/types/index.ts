@@ -15,6 +15,13 @@ export interface AppUser {
 
 export type AssetOwner = string
 
+/** Entidad de propietario; el nombre es editable sin tocar sus inmuebles/bienes. */
+export interface Owner extends TimestampedDoc {
+  name: string
+  nameLower?: string
+  notes?: string
+}
+
 // Properties module (Inmuebles)
 export type PropertyType = 'apartment' | 'commercial' | 'storage' | 'garage' | 'house' | 'rural'
 export type PropertyStatus = 'rented' | 'vacant' | 'owner-use'
@@ -22,6 +29,8 @@ export type PropertyStatus = 'rented' | 'vacant' | 'owner-use'
 export interface Property extends TimestampedDoc {
   name: string
   owner: AssetOwner
+  /** Referencia a `owners`. `owner` se conserva como nombre heredado/respaldo. */
+  ownerId?: string
   type: PropertyType
   status: PropertyStatus
   address: string
@@ -240,6 +249,8 @@ export type AssetCategory = 'numismatica' | 'arte' | 'relojes' | 'electronica' |
 export interface AssetItem extends TimestampedDoc {
   name: string
   owner: AssetOwner
+  /** Referencia a `owners`. `owner` se conserva como nombre heredado/respaldo. */
+  ownerId?: string
   category: AssetCategory
   tags?: string[]
   description?: string

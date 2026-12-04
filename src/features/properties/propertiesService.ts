@@ -28,6 +28,7 @@ export function subscribeToProperties(
       id,
       name: asString(data.name),
       owner: asString(data.owner, 'Gabriel'),
+      ownerId: asString(data.ownerId) || undefined,
       type: data.type ?? 'apartment',
       status: data.status ?? 'vacant',
       address: asString(data.address),

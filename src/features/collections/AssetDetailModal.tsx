@@ -5,6 +5,7 @@ import PhotoLightbox from '@/components/ui/PhotoLightbox'
 import { useMoney } from '@/features/privacy/money'
 import { useToast } from '@/components/ui/ToastProvider'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
+import { useOwners } from '@/features/owners/OwnerProvider'
 import { downloadAssetPhotos } from '@/features/backup/documentsExport'
 import { getCategoryInfo } from './assetCategories'
 import {
@@ -72,6 +73,8 @@ export default function AssetDetailModal({
   const [exportProgress, setExportProgress] = useState('')
   const money = useMoney()
   const toast = useToast()
+  const { resolveName } = useOwners()
+  const ownerName = asset ? resolveName(asset.ownerId, asset.owner) : ''
   // Los diálogos que se abren encima (lightbox, confirmación) entran en la pila
   // del hook y toman el control del tabulador.
   const trapRef = useFocusTrap<HTMLDivElement>(Boolean(asset))
@@ -150,7 +153,7 @@ export default function AssetDetailModal({
               <span>{category.icon} {category.label}</span>
               <span className="text-slate-700">·</span>
               <span>{medal ? 'Medalla' : isNumismatica ? 'Moneda' : 'Bien'}</span>
-              {asset.owner && <><span className="text-slate-700">·</span><span>👤 {asset.owner}</span></>}
+              {ownerName && <><span className="text-slate-700">·</span><span>👤 {ownerName}</span></>}
             </p>
             <h3 className="mt-1 text-xl font-bold tracking-tight text-slate-100">{asset.name}</h3>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">

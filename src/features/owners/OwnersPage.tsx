@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { AssetItem, Property, RecurringExpenseSchedule } from '@/types'
+import type { AssetItem, Owner, Property, RecurringExpenseSchedule } from '@/types'
 import { subscribeToProperties } from '@/features/properties/propertiesService'
 import { subscribeToAssets } from '@/features/collections/assetsService'
 import { subscribeToAllRecurringExpenseSchedules } from '@/features/properties/recurringExpensesService'
@@ -8,8 +8,10 @@ import { useMoney } from '@/features/privacy/money'
 import { usePrivacy } from '@/features/privacy/PrivacyProvider'
 import { useToast } from '@/components/ui/ToastProvider'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
+import ConfirmModal from '@/components/ui/ConfirmModal'
+import { useOwners } from './OwnerProvider'
 import { buildOwnerSummaries, type OwnerSummary } from './ownerSummary'
-import { renameOwner, type RenameOwnerResult } from './ownersService'
+import { createOwner, deleteOwner, renameOwner } from './ownersService'
 
 function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?'
@@ -23,13 +25,17 @@ export default function OwnersPage() {
   const money = useMoney()
   const { incognito } = usePrivacy()
   const toast = useToast()
+  const { owners, resolveName, loading: ownersLoading } = useOwners()
   const [properties, setProperties] = useState<Property[]>([])
   const [assets, setAssets] = useState<AssetItem[]>([])
   const [schedules, setSchedules] = useState<RecurringExpenseSchedule[]>([])
   const [propertiesReady, setPropertiesReady] = useState(false)
   const [assetsReady, setAssetsReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [editingOwner, setEditingOwner] = useState<string | null>(null)
+  const [editingOwner, setEditingOwner] = useState<Owner | null>(null)
+  const [isCreating, setIsCreating] = useState(false)
+  const [deletingOwner, setDeletingOwner] = useState<OwnerSummary | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   useEffect(() => subscribeToProperties(
     (items) => { setProperties(items); setPropertiesReady(true) },
@@ -44,10 +50,10 @@ export default function OwnersPage() {
     (loadError) => setError(loadError.message),
   ), [])
 
-  const loading = !propertiesReady || !assetsReady
+  const loading = ownersLoading || !propertiesReady || !assetsReady
   const summaries = useMemo(
-    () => buildOwnerSummaries({ properties, assets, schedules }),
-    [properties, assets, schedules],
+    () => buildOwnerSummaries({ owners, properties, assets, schedules, resolve: resolveName }),
+    [owners, properties, assets, schedules, resolveName],
   )
 
   const totals = useMemo(() => summaries.reduce((total, summary) => ({
@@ -60,17 +66,25 @@ export default function OwnersPage() {
 
   const maxValue = Math.max(1, ...summaries.map((summary) => summary.totalValue))
 
-  const handleRenamed = (result: RenameOwnerResult, newName: string) => {
+  const handleSaved = (message: string) => {
     setEditingOwner(null)
-    const total = result.properties + result.assets
-    if (!total) {
-      toast.showToast('No había inmuebles ni bienes con ese propietario.', { kind: 'info' })
-      return
+    setIsCreating(false)
+    toast.showToast(message, { kind: 'success' })
+  }
+
+  const handleDelete = async () => {
+    if (!deletingOwner) return
+    setIsDeleting(true)
+    try {
+      await deleteOwner(deletingOwner.id)
+      toast.showToast(`Propietario «${deletingOwner.name}» eliminado.`, { kind: 'success' })
+      setDeletingOwner(null)
+    } catch (deleteError: any) {
+      console.error(deleteError)
+      toast.showToast(deleteError?.message || 'No se pudo eliminar el propietario.', { kind: 'error' })
+    } finally {
+      setIsDeleting(false)
     }
-    toast.showToast(
-      `Propietario renombrado a «${newName}» en ${result.properties} inmueble(s) y ${result.assets} bien(es).`,
-      { kind: 'success' },
-    )
   }
 
   return (
@@ -82,9 +96,18 @@ export default function OwnersPage() {
             Resumen del patrimonio por titular. Cada tarjeta abre su sección con el filtro aplicado.
           </p>
         </div>
-        <span className="self-start rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-300">
-          {summaries.length} propietario{summaries.length === 1 ? '' : 's'}
-        </span>
+        <div className="flex items-center gap-2 self-start">
+          <span className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-300">
+            {summaries.length} propietario{summaries.length === 1 ? '' : 's'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsCreating(true)}
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-600"
+          >
+            + Nuevo propietario
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -103,11 +126,11 @@ export default function OwnersPage() {
           <p className="text-4xl" aria-hidden="true">👥</p>
           <h3 className="mt-3 text-lg font-bold text-slate-100">Todavía no hay propietarios</h3>
           <p className="mt-1 text-sm text-slate-400">
-            Añade un inmueble o un bien y su propietario aparecerá aquí automáticamente.
+            Crea un propietario o añade un inmueble o un bien: aparecerá aquí automáticamente.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            <Link to="/inmuebles" className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600">Abrir Inmuebles</Link>
-            <Link to="/bienes" className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800">Abrir Bienes</Link>
+            <button type="button" onClick={() => setIsCreating(true)} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600">Nuevo propietario</button>
+            <Link to="/inmuebles" className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800">Abrir Inmuebles</Link>
           </div>
         </div>
       ) : (
@@ -151,7 +174,7 @@ export default function OwnersPage() {
             ) : (
               <div className="mt-5 space-y-3">
                 {summaries.map((summary) => (
-                  <div key={summary.name} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3">
+                  <div key={summary.id} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3">
                     <span className="truncate text-xs font-semibold text-slate-300" title={summary.name}>{summary.name}</span>
                     <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-800">
                       <div className="h-full bg-emerald-500" style={{ width: `${(summary.propertyValue / maxValue) * 100}%` }} />
@@ -165,30 +188,49 @@ export default function OwnersPage() {
           </section>
 
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {summaries.map((summary) => (
-              <OwnerCard
-                key={summary.name}
-                summary={summary}
-                onEdit={() => setEditingOwner(summary.name)}
-              />
-            ))}
+            {summaries.map((summary) => {
+              const owner = owners.find((item) => item.id === summary.id)
+              return (
+                <OwnerCard
+                  key={summary.id}
+                  summary={summary}
+                  onEdit={owner ? () => setEditingOwner(owner) : undefined}
+                  onDelete={owner ? () => setDeletingOwner(summary) : undefined}
+                />
+              )
+            })}
           </div>
         </>
       )}
 
-      {editingOwner && (
-        <OwnerRenameModal
+      {(isCreating || editingOwner) && (
+        <OwnerFormModal
           owner={editingOwner}
-          onClose={() => setEditingOwner(null)}
-          onSaved={handleRenamed}
+          onClose={() => { setIsCreating(false); setEditingOwner(null) }}
+          onSaved={handleSaved}
         />
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(deletingOwner)}
+        title="Eliminar propietario"
+        message={deletingOwner
+          ? deletingOwner.propertyCount + deletingOwner.assetCount > 0
+            ? `«${deletingOwner.name}» todavía tiene ${deletingOwner.propertyCount} inmueble(s) y ${deletingOwner.assetCount} bien(es). Reasígnalos a otro propietario antes de eliminarlo.`
+            : `Se eliminará «${deletingOwner.name}». Esta acción no se puede deshacer.`
+          : ''}
+        confirmButtonText="Eliminar"
+        isLoading={isDeleting}
+        onConfirm={() => void handleDelete()}
+        onClose={() => { if (!isDeleting) setDeletingOwner(null) }}
+      />
     </div>
   )
 }
 
-function OwnerCard({ summary, onEdit }: { summary: OwnerSummary; onEdit: () => void }) {
+function OwnerCard({ summary, onEdit, onDelete }: { summary: OwnerSummary; onEdit?: () => void; onDelete?: () => void }) {
   const money = useMoney()
+  const canDelete = summary.propertyCount + summary.assetCount === 0
   return (
     <article className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900 shadow-sm">
       <header className="flex items-start justify-between gap-3 border-b border-slate-800 p-5">
@@ -201,15 +243,31 @@ function OwnerCard({ summary, onEdit }: { summary: OwnerSummary; onEdit: () => v
             <p className="mt-0.5 text-xs text-slate-400">{money.formatEuro(summary.totalValue)} en patrimonio</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onEdit}
-          aria-label={`Renombrar propietario ${summary.name}`}
-          title="Renombrar propietario"
-          className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 transition hover:border-teal-600 hover:text-teal-200"
-        >
-          ✎
-        </button>
+        <div className="flex items-center gap-1">
+          {onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              aria-label={`Renombrar propietario ${summary.name}`}
+              title="Renombrar propietario"
+              className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 transition hover:border-teal-600 hover:text-teal-200"
+            >
+              ✎
+            </button>
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={!canDelete}
+              aria-label={`Eliminar propietario ${summary.name}`}
+              title={canDelete ? 'Eliminar propietario' : 'Reasigna sus inmuebles y bienes para poder eliminarlo'}
+              className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 transition hover:border-red-700 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              🗑
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="grid flex-1 gap-3 p-4 sm:grid-cols-2">
@@ -243,19 +301,20 @@ function OwnerCard({ summary, onEdit }: { summary: OwnerSummary; onEdit: () => v
   )
 }
 
-function OwnerRenameModal({
+function OwnerFormModal({
   owner,
   onClose,
   onSaved,
 }: {
-  owner: string
+  owner: Owner | null
   onClose: () => void
-  onSaved: (result: RenameOwnerResult, newName: string) => void
+  onSaved: (message: string) => void
 }) {
-  const [name, setName] = useState(owner)
+  const [name, setName] = useState(owner?.name ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const trapRef = useFocusTrap<HTMLDivElement>(true, () => { if (!saving) onClose() })
+  const isEditing = Boolean(owner)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -267,11 +326,16 @@ function OwnerRenameModal({
     setSaving(true)
     setError('')
     try {
-      const result = await renameOwner(owner, trimmed)
-      onSaved(result, trimmed)
-    } catch (renameError: any) {
-      console.error(renameError)
-      setError(renameError?.message || 'No se pudo renombrar el propietario.')
+      if (owner) {
+        await renameOwner(owner.id, trimmed)
+        onSaved(`Propietario renombrado a «${trimmed}».`)
+      } else {
+        await createOwner(trimmed)
+        onSaved(`Propietario «${trimmed}» creado.`)
+      }
+    } catch (saveError: any) {
+      console.error(saveError)
+      setError(saveError?.message || 'No se pudo guardar el propietario.')
     } finally {
       setSaving(false)
     }
@@ -284,16 +348,20 @@ function OwnerRenameModal({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="owner-rename-title"
+        aria-labelledby="owner-form-title"
         className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl"
       >
-        <h3 id="owner-rename-title" className="text-lg font-bold text-slate-100">Renombrar propietario</h3>
+        <h3 id="owner-form-title" className="text-lg font-bold text-slate-100">
+          {isEditing ? 'Renombrar propietario' : 'Nuevo propietario'}
+        </h3>
         <p className="mt-1 text-sm text-slate-400">
-          Se cambiará el nombre en todos los inmuebles y bienes de «{owner}». Si ya existe otro propietario con ese nombre, se fusionarán.
+          {isEditing
+            ? 'El nombre se guarda en la ficha del propietario; sus inmuebles y bienes no se modifican.'
+            : 'El propietario se guarda como entidad y podrás asignarle inmuebles y bienes.'}
         </p>
         <form onSubmit={(event) => void submit(event)} className="mt-4 space-y-4">
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">Nuevo nombre</span>
+            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">Nombre</span>
             <input
               autoFocus
               value={name}
@@ -308,8 +376,8 @@ function OwnerRenameModal({
             <button type="button" onClick={onClose} disabled={saving} className="rounded-lg px-4 py-2 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50">
               Cancelar
             </button>
-            <button type="submit" disabled={saving || !name.trim() || name.trim() === owner} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:bg-slate-700">
-              {saving ? 'Guardando…' : 'Guardar nombre'}
+            <button type="submit" disabled={saving || !name.trim() || (isEditing && name.trim() === owner?.name)} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:bg-slate-700">
+              {saving ? 'Guardando…' : isEditing ? 'Guardar nombre' : 'Crear propietario'}
             </button>
           </div>
         </form>

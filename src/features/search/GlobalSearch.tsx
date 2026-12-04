@@ -7,6 +7,7 @@ import { subscribeToAssets } from '@/features/collections/assetsService'
 import { categoryCollection, getCategoryInfo } from '@/features/collections/assetCategories'
 import { buildAssetSlugIndex, propertySlug } from '@/utils/slugs'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
+import { useOwners } from '@/features/owners/OwnerProvider'
 
 interface SearchResult {
   id: string
@@ -27,6 +28,7 @@ function normalizeText(value: string | undefined | null): string {
  */
 export default function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate()
+  const { resolveName } = useOwners()
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -61,13 +63,13 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
       fields.some((field) => normalizeText(field).includes(normalized))
 
     const propertyResults: SearchResult[] = properties
-      .filter((property) => matches(property.name, property.city, property.address, property.owner, property.tenantName, property.province))
+      .filter((property) => matches(property.name, property.city, property.address, resolveName(property.ownerId, property.owner), property.tenantName, property.province))
       .slice(0, 5)
       .map((property) => ({
         id: property.id,
         icon: '🏠',
         label: property.name,
-        detail: [property.city, property.owner].filter(Boolean).join(' · ') || 'Inmueble',
+        detail: [property.city, resolveName(property.ownerId, property.owner)].filter(Boolean).join(' · ') || 'Inmueble',
         go: () => navigate(`/inmuebles/${propertySlug(property, properties)}`),
       }))
 
@@ -83,7 +85,7 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
       }))
 
     const assetResults: SearchResult[] = assets
-      .filter((asset) => matches(asset.name, asset.brandOrAuthor, asset.inventory_number, asset.catalog_reference, asset.owner, asset.material, asset.denomination))
+      .filter((asset) => matches(asset.name, asset.brandOrAuthor, asset.inventory_number, asset.catalog_reference, resolveName(asset.ownerId, asset.owner), asset.material, asset.denomination))
       .slice(0, 8)
       .map((asset) => {
         const category = getCategoryInfo(asset.category)
@@ -100,7 +102,7 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
       })
 
     return [...propertyResults, ...tenantResults, ...assetResults]
-  }, [deferredQuery, properties, tenants, assets, slugIndex, navigate])
+  }, [deferredQuery, properties, tenants, assets, slugIndex, navigate, resolveName])
 
   useEffect(() => {
     setActiveIndex(0)

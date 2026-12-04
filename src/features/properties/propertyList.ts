@@ -30,7 +30,8 @@ export interface PropertyGroup {
   items: Property[]
 }
 
-export function propertyOwner(property: Property): string {
+export function propertyOwner(property: Property, resolve?: (ownerId?: string, legacyName?: string) => string): string {
+  if (resolve) return resolve(property.ownerId, property.owner)
   return property.owner?.trim() || 'Gabriel'
 }
 
@@ -42,14 +43,18 @@ export function sortProperties(properties: Property[], sortBy: PropertySortBy): 
   ))
 }
 
-export function groupProperties(properties: Property[], groupBy: PropertyGroupBy): PropertyGroup[] {
+export function groupProperties(
+  properties: Property[],
+  groupBy: PropertyGroupBy,
+  resolveOwner?: (ownerId?: string, legacyName?: string) => string,
+): PropertyGroup[] {
   if (groupBy === 'none') {
     return [{ key: 'all', label: '', icon: '', items: properties }]
   }
 
   const groups = new Map<string, Property[]>()
   properties.forEach((property) => {
-    const key = groupBy === 'type' ? property.type : propertyOwner(property)
+    const key = groupBy === 'type' ? property.type : propertyOwner(property, resolveOwner)
     const list = groups.get(key) ?? []
     list.push(property)
     groups.set(key, list)

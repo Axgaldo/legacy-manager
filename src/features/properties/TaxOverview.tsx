@@ -8,6 +8,7 @@ import { isScheduleDueInMonth, occurrenceIdFor } from './recurringExpensesLogic'
 import { downloadFiscalYearCsv } from '@/features/backup/backupService'
 import { useMoney } from '@/features/privacy/money'
 import { useToast } from '@/components/ui/ToastProvider'
+import { useOwners } from '@/features/owners/OwnerProvider'
 
 /**
  * Resumen fiscal general de los alquileres (IRPF, rendimiento de capital
@@ -40,6 +41,7 @@ export default function TaxOverview({ properties }: { properties: Property[] }) 
 
   const money = useMoney()
   const toast = useToast()
+  const { resolveName } = useOwners()
   const formatEuro = (value?: number) => money.formatEuro(value, 2)
 
   useEffect(() => subscribeToAllYearPayments(year, setPayments, (error) => console.error('No se pudieron cargar los cobros:', error)), [year])
@@ -48,8 +50,8 @@ export default function TaxOverview({ properties }: { properties: Property[] }) 
   useEffect(() => subscribeToAllRecurringExpenseOccurrences(year, setOccurrences, (error) => console.error('No se pudieron cargar las ocurrencias:', error)), [year])
 
   const ownerOptions = useMemo(
-    () => Array.from(new Set(properties.map((property) => property.owner || 'Gabriel'))).sort((a, b) => a.localeCompare(b, 'es')),
-    [properties],
+    () => Array.from(new Set(properties.map((property) => resolveName(property.ownerId, property.owner)))).sort((a, b) => a.localeCompare(b, 'es')),
+    [properties, resolveName],
   )
   const provinceOptions = useMemo(
     () => Array.from(new Set(properties.map((property) => property.province).filter((value): value is string => Boolean(value)))).sort((a, b) => a.localeCompare(b, 'es')),
@@ -58,9 +60,9 @@ export default function TaxOverview({ properties }: { properties: Property[] }) 
 
   const filteredProperties = useMemo(
     () => properties.filter((property) =>
-      (owner === 'all' || (property.owner || 'Gabriel') === owner)
+      (owner === 'all' || resolveName(property.ownerId, property.owner) === owner)
       && (province === 'all' || property.province === province)),
-    [properties, owner, province],
+    [properties, owner, province, resolveName],
   )
 
   const occurrenceById = useMemo(() => new Map(occurrences.map((item) => [item.id, item])), [occurrences])

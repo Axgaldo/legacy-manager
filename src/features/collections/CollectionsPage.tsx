@@ -9,6 +9,7 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 import { useToast } from '@/components/ui/ToastProvider'
 import { buildAssetSlugIndex } from '@/utils/slugs'
 import { getDefaultOwner, getOwnerOptions } from '@/utils/owners'
+import { useOwners } from '@/features/owners/OwnerProvider'
 import PrivateStorageImage from '@/components/ui/PrivateStorageImage'
 import { formatStorageBytes, subscribeToAppStorageUsage, AppStorageUsage, STORAGE_NO_COST_STORAGE_BYTES } from '@/lib/storageUsage'
 import { useMoney } from '@/features/privacy/money'
@@ -119,6 +120,7 @@ export default function CollectionsPage() {
   const isSearchPending = deferredSearchQuery !== searchQuery
   const money = useMoney()
   const toast = useToast()
+  const { owners, resolveName } = useOwners()
 
   const activeCollection: CollectionKey | undefined = isCollectionKey(collectionKey) ? collectionKey : undefined
   const isLanding = !activeCollection
@@ -240,8 +242,8 @@ export default function CollectionsPage() {
     }
   }, [printJob])
 
-  const ownerOptions = useMemo(() => getOwnerOptions(properties, assets), [properties, assets])
-  const defaultOwner = useMemo(() => getDefaultOwner(properties, assets), [properties, assets])
+  const ownerOptions = useMemo(() => getOwnerOptions(properties, assets, owners), [properties, assets, owners])
+  const defaultOwner = getDefaultOwner(ownerOptions)
   const slugIndex = useMemo(() => buildAssetSlugIndex(assets), [assets])
   const routedAsset = useMemo(
     () => (routeAssetSlug ? slugIndex.bySlug.get(routeAssetSlug) : undefined),
@@ -375,7 +377,7 @@ export default function CollectionsPage() {
   const baseFilteredAssets = useMemo(() => {
     const query = normalizeText(deferredSearchQuery.trim())
     const filtered = scopedAssets.filter((asset) => {
-      const matchesOwner = selectedOwner === 'all' || normalizeText(asset.owner || 'Gabriel') === normalizeText(selectedOwner)
+      const matchesOwner = selectedOwner === 'all' || normalizeText(resolveName(asset.ownerId, asset.owner)) === normalizeText(selectedOwner)
       const matchesCategory = selectedCategory === 'all' || asset.category === selectedCategory
       const matchesTags = selectedTags.every((tag) => (asset.tags ?? []).some((item) => normalizeText(item) === normalizeText(tag)))
       const matchesMaterialFilter = matchesSelected(asset.material, selectedMaterial)
@@ -423,6 +425,7 @@ export default function CollectionsPage() {
   }, [
     scopedAssets, selectedOwner, selectedCategory, selectedTags, selectedMaterial, selectedConservationState,
     selectedEra, selectedCountry, selectedNumismaticaType, onlyReview, deferredSearchQuery, sortBy,
+    resolveName,
   ])
 
   const filteredAssets = useMemo(
@@ -706,7 +709,7 @@ export default function CollectionsPage() {
                 Todos ({scopedAssets.length})
               </button>
               {ownerOptions.map((owner) => {
-                const count = scopedAssets.filter((asset) => normalizeText(asset.owner || 'Gabriel') === normalizeText(owner.name)).length
+                const count = scopedAssets.filter((asset) => normalizeText(resolveName(asset.ownerId, asset.owner)) === normalizeText(owner.name)).length
                 return (
                   <button
                     key={owner.name}
@@ -955,7 +958,7 @@ export default function CollectionsPage() {
               ))}
             </div>
           ) : view === 'grid' ? (
-            <AssetGrid assets={filteredAssets} onOpen={handleOpenDetail} onEdit={handleOpenEditModal} onDelete={setAssetToDelete} />
+            <AssetGrid assets={filteredAssets} onOpen={handleOpenDetail} onEdit={handleOpenEditModal} onDelete={setAssetToDelete} resolveName={resolveName} />
           ) : (
             <AssetList
               assets={filteredAssets}
@@ -965,6 +968,7 @@ export default function CollectionsPage() {
               sortBy={sortBy}
               collection={activeCollection}
               pageLabelFor={pageLabelFor}
+              ownerNameFor={(asset) => resolveName(asset.ownerId, asset.owner)}
               onPrintGroup={(label, items) => setPrintJob({
                 title: `${collectionInfo?.label ?? 'Bienes'} · ${label}`,
                 assets: items,
@@ -995,7 +999,7 @@ export default function CollectionsPage() {
         isOpen={isModalOpen}
         assetToEdit={editingAsset}
         existingTags={existingTags}
-        owners={ownerOptions.map((owner) => owner.name)}
+        owners={owners.map((owner) => owner.name)}
         defaultOwner={defaultOwner}
         defaultCategory={defaultCategory}
         storageUsedBytes={storageUsage.imageBytes}
@@ -1084,7 +1088,7 @@ function AlbumCard({ container, onOpen }: { container: AssetAlbum; onOpen: (cont
   )
 }
 
-function AssetCard({ asset, onOpen, onEdit, onDelete }: { asset: AssetItem; onOpen: (asset: AssetItem) => void; onEdit: (asset: AssetItem) => void; onDelete: (asset: AssetItem) => void }) {
+function AssetCard({ asset, onOpen, onEdit, onDelete, ownerName }: { asset: AssetItem; onOpen: (asset: AssetItem) => void; onEdit: (asset: AssetItem) => void; onDelete: (asset: AssetItem) => void; ownerName: string }) {
   const money = useMoney()
   const category = getCategoryInfo(asset.category)
   const mainPhoto = asset.photos?.[0]
@@ -1115,7 +1119,7 @@ function AssetCard({ asset, onOpen, onEdit, onDelete }: { asset: AssetItem; onOp
           <span>{category.icon}</span>
           <span>{category.label}</span>
         </div>
-        <div className="absolute right-2.5 top-2.5 rounded-full bg-teal-700/95 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">👤 {asset.owner || 'Gabriel'}</div>
+        <div className="absolute right-2.5 top-2.5 rounded-full bg-teal-700/95 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">👤 {ownerName}</div>
         {asset.photos && asset.photos.length > 1 && (
           <span className="absolute bottom-2.5 right-2.5 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold text-white">+{asset.photos.length - 1} foto(s)</span>
         )}
@@ -1171,7 +1175,7 @@ function AssetCard({ asset, onOpen, onEdit, onDelete }: { asset: AssetItem; onOp
 }
 
 /** Vista de cuadrícula: tarjetas con foto grande y pintado progresivo. */
-function AssetGrid({ assets, onOpen, onEdit, onDelete }: { assets: AssetItem[]; onOpen: (asset: AssetItem) => void; onEdit: (asset: AssetItem) => void; onDelete: (asset: AssetItem) => void }) {
+function AssetGrid({ assets, onOpen, onEdit, onDelete, resolveName }: { assets: AssetItem[]; onOpen: (asset: AssetItem) => void; onEdit: (asset: AssetItem) => void; onDelete: (asset: AssetItem) => void; resolveName: (ownerId?: string, legacyName?: string) => string }) {
   const PAGE_SIZE = 60
   const [limit, setLimit] = useState(PAGE_SIZE)
 
@@ -1186,7 +1190,7 @@ function AssetGrid({ assets, onOpen, onEdit, onDelete }: { assets: AssetItem[]; 
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {visible.map((asset) => (
-          <AssetCard key={asset.id} asset={asset} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+          <AssetCard key={asset.id} asset={asset} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} ownerName={resolveName(asset.ownerId, asset.owner)} />
         ))}
       </div>
       {hidden > 0 && (

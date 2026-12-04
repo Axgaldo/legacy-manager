@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMoney, formatEuroValue } from '@/features/privacy/money'
 import type { Expense, Property, RecurringExpenseOccurrence, RecurringExpenseSchedule, RentPayment } from '@/types'
 import { buildAnnualComparison } from './annualComparison'
+import { useOwners } from '@/features/owners/OwnerProvider'
 
 interface Props {
   property: Property
@@ -20,6 +21,7 @@ interface Props {
  */
 export default function AnnualComparison({ property, payments, expenses, schedules, occurrences, tenantNames }: Props) {
   const money = useMoney()
+  const { resolveName } = useOwners()
   const [printing, setPrinting] = useState(false)
   const { rows, totals } = useMemo(
     () => buildAnnualComparison({ propertyId: property.id, payments, expenses, schedules, occurrences }),
@@ -108,7 +110,7 @@ export default function AnnualComparison({ property, payments, expenses, schedul
           <p><strong>{property.name}</strong></p>
           <p>{[property.address, property.postalCode, property.city, property.province].filter(Boolean).join(', ')}</p>
           <p>
-            Propietario: {property.owner || '—'}
+            Propietario: {resolveName(property.ownerId, property.owner) || '—'}
             {tenantNames.length ? ` · Inquilino(s): ${tenantNames.join(', ')}` : ''}
           </p>
           <table>

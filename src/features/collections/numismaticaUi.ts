@@ -228,12 +228,12 @@ function categoryRank(value: string | undefined | null): number {
   return index === -1 ? ASSET_CATEGORIES.length : index
 }
 
-function groupLabelFor(asset: AssetItem, groupBy: Exclude<NumismaticaGroupBy, 'none'>): string {
+function groupLabelFor(asset: AssetItem, groupBy: Exclude<NumismaticaGroupBy, 'none'>, ownerNameFor?: (asset: AssetItem) => string): string {
   switch (groupBy) {
     case 'location':
       return containerLabel(asset)
     case 'owner':
-      return asset.owner?.trim() || 'Sin propietario'
+      return ownerNameFor?.(asset) ?? (asset.owner?.trim() || 'Sin propietario')
     case 'material':
       return asset.material?.trim() || 'Sin material'
     case 'conservation':
@@ -290,6 +290,7 @@ export function groupNumismaticaAssets(
   assets: AssetItem[],
   groupBy: NumismaticaGroupBy,
   pageLabelFor?: (asset: AssetItem) => string,
+  ownerNameFor?: (asset: AssetItem) => string,
 ): Array<{ label: string; items: AssetItem[] }> {
   if (groupBy === 'none') return [{ label: '', items: assets }]
 
@@ -299,7 +300,7 @@ export function groupNumismaticaAssets(
     // mezclar dos álbumes físicos que compartan el mismo nombre.
     const label = groupBy === 'location' && pageLabelFor
       ? pageLabelFor(asset)
-      : groupLabelFor(asset, groupBy)
+      : groupLabelFor(asset, groupBy, ownerNameFor)
     const list = map.get(label) ?? []
     list.push(asset)
     map.set(label, list)

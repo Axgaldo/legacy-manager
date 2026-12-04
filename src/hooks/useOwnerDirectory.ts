@@ -1,17 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AssetItem, Property } from '@/types'
-import { subscribeToAssets } from '@/features/collections/assetsService'
-import { subscribeToProperties } from '@/features/properties/propertiesService'
-import { getDefaultOwner, getOwnerOptions } from '@/utils/owners'
+import { useOwners } from '@/features/owners/OwnerProvider'
 
+/**
+ * Compatibilidad para los formularios: nombres del directorio de propietarios
+ * y propietario por defecto. La fuente es la colección `owners`, no los datos.
+ */
 export function useOwnerDirectory() {
-  const [properties, setProperties] = useState<Property[]>([])
-  const [assets, setAssets] = useState<AssetItem[]>([])
-
-  useEffect(() => subscribeToProperties(setProperties), [])
-  useEffect(() => subscribeToAssets(setAssets), [])
-
-  const owners = useMemo(() => getOwnerOptions(properties, assets), [properties, assets])
-  const defaultOwner = useMemo(() => getDefaultOwner(properties, assets), [properties, assets])
-  return { owners: owners.map((owner) => owner.name), defaultOwner }
+  const { owners, defaultOwnerName } = useOwners()
+  return { owners: owners.map((owner) => owner.name), defaultOwner: defaultOwnerName }
 }

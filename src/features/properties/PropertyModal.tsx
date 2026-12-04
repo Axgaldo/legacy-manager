@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react'
 import { Property, PropertyType, PropertyStatus } from '@/types'
 import { createProperty, updateProperty } from './propertiesService'
 import { resolveOwnerName } from '@/utils/owners'
+import { useOwners } from '@/features/owners/OwnerProvider'
+import { ensureOwnerByName } from '@/features/owners/ownersService'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 
 const SPANISH_PROVINCES = ['A Coruña', 'Álava', 'Albacete', 'Alicante', 'Almería', 'Asturias', 'Ávila', 'Badajoz', 'Barcelona', 'Bizkaia', 'Burgos', 'Cáceres', 'Cádiz', 'Cantabria', 'Castellón', 'Ciudad Real', 'Córdoba', 'Cuenca', 'Girona', 'Granada', 'Guadalajara', 'Gipuzkoa', 'Huelva', 'Huesca', 'Illes Balears', 'Jaén', 'La Rioja', 'Las Palmas', 'León', 'Lleida', 'Lugo', 'Madrid', 'Málaga', 'Murcia', 'Navarra', 'Ourense', 'Palencia', 'Pontevedra', 'Salamanca', 'Santa Cruz de Tenerife', 'Segovia', 'Sevilla', 'Soria', 'Tarragona', 'Teruel', 'Toledo', 'Valencia', 'Valladolid', 'Zamora', 'Zaragoza', 'Ceuta', 'Melilla']
@@ -41,6 +43,7 @@ export default function PropertyModal({
   const trapRef = useFocusTrap<HTMLDivElement>(isOpen, onClose)
   const [name, setName] = useState('')
   const [owner, setOwner] = useState('')
+  const { resolveName, ownerIdForName } = useOwners()
   const [type, setType] = useState<PropertyType>('apartment')
   const [status, setStatus] = useState<PropertyStatus>('rented')
   const [address, setAddress] = useState('')
@@ -62,7 +65,7 @@ export default function PropertyModal({
   useEffect(() => {
     if (propertyToEdit) {
       setName(propertyToEdit.name)
-      setOwner(propertyToEdit.owner || '')
+      setOwner(resolveName(propertyToEdit.ownerId, propertyToEdit.owner))
       setType(propertyToEdit.type)
       setStatus(propertyToEdit.status)
       setAddress(propertyToEdit.address)
@@ -96,7 +99,7 @@ export default function PropertyModal({
       setNotes('')
     }
     setErrorMsg('')
-  }, [propertyToEdit, isOpen])
+  }, [propertyToEdit, isOpen, resolveName])
 
   if (!isOpen) return null
 
@@ -104,6 +107,16 @@ export default function PropertyModal({
     e.preventDefault()
     if (!name.trim()) {
       setErrorMsg('Por favor, indica un nombre o alias para el inmueble.')
+      return
+    }
+
+    let ownerEntity: { id: string; name: string }
+    try {
+      const ownerName = resolveOwnerName(owner, owners, defaultOwner)
+      const knownOwnerId = ownerIdForName(ownerName)
+      ownerEntity = knownOwnerId ? { id: knownOwnerId, name: ownerName } : await ensureOwnerByName(ownerName)
+    } catch (ownerError) {
+      setErrorMsg(`No se pudo guardar el propietario: ${ownerError instanceof Error ? ownerError.message : 'Error desconocido'}`)
       return
     }
 
@@ -116,7 +129,8 @@ export default function PropertyModal({
       const rentHistory = propertyToEdit?.rentHistory ?? (parsedRent !== undefined ? [{ effectiveFrom: legacyBaselineMonth, amount: parsedRent }] : [])
       const payload = {
         name: name.trim(),
-        owner: resolveOwnerName(owner, owners, defaultOwner),
+        owner: ownerEntity.name,
+        ownerId: ownerEntity.id,
         type,
         status,
         address: address.trim(),

@@ -22,9 +22,10 @@ La portada `/` resume todo el patrimonio: **avisos** de contratos que vencen y r
 - **Contratos y adendas**: PDF hasta 100 MiB por versión, en Firebase Cloud Storage; activar/deshactivar contratos sin perder el archivo. Los PDFs nunca se sobrescriben y se pueden borrar con la papelera (30 días).
 - **Evolución anual**: pestaña por inmueble con ingresos cobrados vs gastos de los últimos 5 ejercicios, neto y valor actual, además de un **PDF resumen** imprimible para el gestor.
 
-### Propietarios
-Página /propietarios con el patrimonio agrupado por titular: totales, gráfica de inmuebles vs bienes y tarjetas con accesos directos a Inmuebles o Bienes **ya filtrados por ese propietario**. Desde cada tarjeta se puede **renombrar** al propietario (solo el nombre), actualizando todos sus inmuebles y bienes; si el nombre ya existe, se fusionan.
+### 👥 Propietarios
+Página `/propietarios` con el patrimonio agrupado por titular: totales, gráfica de inmuebles vs bienes y tarjetas con accesos directos a Inmuebles o Bienes **ya filtrados por ese propietario**. Los propietarios son **entidades propias** (`owners`): se pueden crear, renombrar y eliminar sin tocar sus inmuebles ni bienes, que guardan una referencia `ownerId`. La primera vez se migran automáticamente los nombres antiguos.
 
+### 🏺 Bienes y Activos
 
 - Portada con las colecciones: **Todos**, Numismática, Arte y cuadros, Relojes, Electrónica y electrodomésticos y Objetos diversos.
 - Vista de **filas** (por defecto), **cuadrícula** o **álbumes** (tarjetas por álbum, agrupando todas sus hojas); agrupación y orden configurables, filtros por propietario, material, estado, época, **país/origen** y **álbum**, y etiquetas. Si dos álbumes comparten nombre (por ejemplo, Imperio y República), se distinguen por su país/origen.

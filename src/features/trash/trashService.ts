@@ -12,9 +12,10 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { deletePrivateStorageFile, isStoragePath } from '@/lib/storageFiles'
-import { AssetItem, Contract, Tenant, TenantDocument } from '@/types'
+import { AssetItem, Contract, Owner, Tenant, TenantDocument } from '@/types'
 import { getCategoryInfo } from '@/features/collections/assetCategories'
 import { asIsoDate } from '@/utils/coerce'
+import { buildOwnerResolver } from '@/utils/owners'
 
 /**
  * Papelera con borrado suave.
@@ -338,13 +339,20 @@ async function unlinkTenantFromEveryProperty(tenantId: string) {
 
 /** Carga la papelera completa. No deja listeners abiertos: es una lectura puntual. */
 export async function loadTrash(): Promise<TrashEntry[]> {
-  const [properties, assets, tenants, documents, contracts] = await Promise.all([
+  const [properties, ownersSnap, assets, tenants, documents, contracts] = await Promise.all([
     getDocs(collection(db, COLLECTIONS.properties)),
+    getDocs(collection(db, 'owners')),
     getDocs(query(collection(db, COLLECTIONS.assets), where('deletedAt', '>', ''))),
     getDocs(collection(db, COLLECTIONS.tenants)),
     getDocs(query(collection(db, COLLECTIONS.tenantDocuments), where('deletedAt', '>', ''))),
     getDocs(collection(db, COLLECTIONS.contracts)),
   ])
+
+  const owners: Owner[] = ownersSnap.docs.map((item) => ({
+    id: item.id,
+    name: String(item.data().name ?? '').trim() || 'Sin nombre',
+  }))
+  const resolveOwner = buildOwnerResolver(owners)
 
   const propertyNames = new Map<string, string>()
   const deletedPropertyIds = new Set<string>()
@@ -385,7 +393,7 @@ export async function loadTrash(): Promise<TrashEntry[]> {
       kind: 'asset',
       id: item.id,
       title: data.name || 'Bien sin nombre',
-      subtitle: `${getCategoryInfo(data.category).label} · ${data.owner || 'Sin propietario'}`,
+      subtitle: `${getCategoryInfo(data.category).label} · ${resolveOwner(data.ownerId, data.owner)}`,
       deletedAt: toIso(data.deletedAt),
       photos: Array.isArray(data.photos) ? data.photos : [],
     })
