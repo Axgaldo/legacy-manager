@@ -1,6 +1,6 @@
 import { useCallback, useState, useEffect, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Property, PropertyStatus, AssetItem, RentPayment, RecurringExpenseSchedule, Tenant } from '@/types'
+import { Property, PropertyStatus, PropertyType, AssetItem, RentPayment, RecurringExpenseSchedule, Tenant } from '@/types'
 import { subscribeToProperties } from './propertiesService'
 import { softDeleteProperty } from '@/features/trash/trashService'
 import { subscribeToTenants } from '@/features/tenants/tenantsService'
@@ -23,7 +23,9 @@ import TenantsPage from '@/features/tenants/TenantsPage'
 import {
   PROPERTY_TYPE_ICONS,
   PROPERTY_TYPE_LABELS,
+  PROPERTY_TYPE_ORDER,
   groupProperties,
+  isPropertyType,
   sortProperties,
   type PropertyGroupBy,
   type PropertySortBy,
@@ -44,6 +46,10 @@ function readPropertyListStored(): { groupBy: PropertyGroupBy; sortBy: PropertyS
   } catch {
     return { groupBy: 'none', sortBy: 'name-asc' }
   }
+}
+
+function parseTypeParam(value: string | null): PropertyType | null {
+  return isPropertyType(value) ? value : null
 }
 
 function parseGroupParam(value: string | null): PropertyGroupBy | null {
@@ -92,6 +98,9 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   // Filters & Search
   const [statusFilter, setStatusFilter] = useState<'all' | PropertyStatus>('all')
   const [ownerFilter, setOwnerFilter] = useState(() => searchParams.get('propietario') ?? 'all')
+  const [typeFilter, setTypeFilter] = useState<'all' | PropertyType>(
+    () => parseTypeParam(searchParams.get('tipo')) ?? 'all',
+  )
   const [searchQuery, setSearchQuery] = useState('')
   const [groupBy, setGroupBy] = useState<PropertyGroupBy>(
     () => parseGroupParam(searchParams.get('agrupar')) ?? initialListPreferences.groupBy,
@@ -110,13 +119,15 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     else next.set('orden', 'nombre-desc')
     if (ownerFilter === 'all') next.delete('propietario')
     else next.set('propietario', ownerFilter)
+    if (typeFilter === 'all') next.delete('tipo')
+    else next.set('tipo', typeFilter)
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
     try {
       window.localStorage.setItem(PROPERTY_LIST_STORAGE_KEY, JSON.stringify({ groupBy, sortBy }))
     } catch {
       // Sin localStorage se sigue usando la URL.
     }
-  }, [overview, groupBy, sortBy, ownerFilter, searchParams, setSearchParams])
+  }, [overview, groupBy, sortBy, ownerFilter, typeFilter, searchParams, setSearchParams])
 
   useEffect(() => {
     const unsubscribe = subscribeToProperties(
@@ -140,6 +151,27 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const { owners, resolveName } = useOwners()
   const ownerOptions = useMemo(() => getOwnerOptions(properties, assets, owners), [properties, assets, owners])
   const defaultOwner = getDefaultOwner(ownerOptions)
+
+  // Solo los tipos que realmente se están usando, en el orden canónico.
+  const typeOptions = useMemo(() => {
+    const counts = new Map<PropertyType, number>()
+    properties.forEach((property) => counts.set(property.type, (counts.get(property.type) ?? 0) + 1))
+    return PROPERTY_TYPE_ORDER
+      .filter((type) => counts.has(type))
+      .map((type) => ({
+        value: type,
+        label: PROPERTY_TYPE_LABELS[type],
+        icon: PROPERTY_TYPE_ICONS[type],
+        count: counts.get(type) ?? 0,
+      }))
+  }, [properties])
+
+  useEffect(() => {
+    if (loading) return
+    if (typeFilter !== 'all' && !typeOptions.some((option) => option.value === typeFilter)) {
+      setTypeFilter('all')
+    }
+  }, [loading, typeOptions, typeFilter])
 
   useEffect(() => {
     return subscribeToPaymentsThroughYear(new Date().getFullYear(), setRentPayments, (error) => {
@@ -245,6 +277,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const filteredProperties = useMemo(() => {
     return properties.filter((p) => {
       const matchesStatus = statusFilter === 'all' || p.status === statusFilter
+      const matchesType = typeFilter === 'all' || p.type === typeFilter
       const ownerName = resolveName(p.ownerId, p.owner)
       const matchesOwner = ownerFilter === 'all' || ownerName === ownerFilter
       const query = searchQuery.toLowerCase().trim()
@@ -256,9 +289,9 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
         tenantNamesFor(p).some((tenantName) => tenantName.toLowerCase().includes(query)) ||
         ownerName.toLowerCase().includes(query)
 
-      return matchesStatus && matchesOwner && matchesSearch
+      return matchesStatus && matchesType && matchesOwner && matchesSearch
     })
-  }, [properties, statusFilter, ownerFilter, searchQuery, tenantNamesFor, resolveName])
+  }, [properties, statusFilter, typeFilter, ownerFilter, searchQuery, tenantNamesFor, resolveName])
 
   const sortedProperties = useMemo(
     () => sortProperties(filteredProperties, sortBy),
@@ -435,6 +468,37 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
             )
           })}
         </div>
+
+        {/* Tipo de inmueble Filter: solo los tipos que se están usando */}
+        {typeOptions.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+            <span className="shrink-0 text-[11px] font-bold uppercase text-slate-500">Tipo:</span>
+            <button
+              onClick={() => setTypeFilter('all')}
+              className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+                typeFilter === 'all'
+                  ? 'bg-teal-700 text-white shadow-xs'
+                  : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              Todos ({properties.length})
+            </button>
+            {typeOptions.map(({ value, label, icon, count }) => (
+              <button
+                key={value}
+                onClick={() => setTypeFilter(value)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition ${
+                  typeFilter === value
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <span>{icon} {label}</span>
+                <span className="opacity-75">({count})</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 bg-slate-800/60 rounded-xl max-w-fit">

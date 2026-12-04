@@ -21,7 +21,11 @@ export const PROPERTY_TYPE_ICONS: Record<PropertyType, string> = {
   rural: '🌳',
 }
 
-const TYPE_ORDER: PropertyType[] = ['apartment', 'house', 'commercial', 'garage', 'storage', 'rural']
+export const PROPERTY_TYPE_ORDER: PropertyType[] = ['apartment', 'house', 'commercial', 'garage', 'storage', 'rural']
+
+export function isPropertyType(value: string | null | undefined): value is PropertyType {
+  return Boolean(value) && Object.prototype.hasOwnProperty.call(PROPERTY_TYPE_LABELS, value as string)
+}
 
 export interface PropertyGroup {
   key: string
@@ -75,9 +79,9 @@ export function groupProperties(
 
   return result.sort((a, b) => {
     if (groupBy === 'type') {
-      const rankA = TYPE_ORDER.indexOf(a.key as PropertyType)
-      const rankB = TYPE_ORDER.indexOf(b.key as PropertyType)
-      return (rankA === -1 ? TYPE_ORDER.length : rankA) - (rankB === -1 ? TYPE_ORDER.length : rankB)
+      const rankA = PROPERTY_TYPE_ORDER.indexOf(a.key as PropertyType)
+      const rankB = PROPERTY_TYPE_ORDER.indexOf(b.key as PropertyType)
+      return (rankA === -1 ? PROPERTY_TYPE_ORDER.length : rankA) - (rankB === -1 ? PROPERTY_TYPE_ORDER.length : rankB)
         || a.label.localeCompare(b.label, 'es')
     }
     return a.label.localeCompare(b.label, 'es', { numeric: true })

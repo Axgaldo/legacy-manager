@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Property } from '@/types'
-import { groupProperties, sortProperties } from './propertyList'
+import { groupProperties, isPropertyType, sortProperties } from './propertyList'
 
 function property(overrides: Partial<Property> = {}): Property {
   return {
@@ -65,5 +65,16 @@ describe('groupProperties', () => {
     const groups = groupProperties([property()], 'none')
     expect(groups).toHaveLength(1)
     expect(groups[0].label).toBe('')
+  })
+})
+
+describe('isPropertyType', () => {
+  it('acepta solo tipos conocidos', () => {
+    expect(isPropertyType('apartment')).toBe(true)
+    expect(isPropertyType('rural')).toBe(true)
+    expect(isPropertyType('castillo')).toBe(false)
+    expect(isPropertyType('toString')).toBe(false)
+    expect(isPropertyType(null)).toBe(false)
+    expect(isPropertyType('')).toBe(false)
   })
 })
