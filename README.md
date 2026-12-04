@@ -14,7 +14,7 @@ Aplicación web **privada** para llevar el inventario patrimonial de una familia
 La portada `/` resume todo el patrimonio: **avisos** de contratos que vencen y revisiones de renta (60 días o atrasadas), calendario del mes con cobros registrados y gastos sin pagar, anotaciones de alquileres, gastos y atrasos, gráfica de cobros vs gastos del año y los últimos bienes añadidos. Desde el panel se descargan la **copia de seguridad completa (JSON)** y los **exportables CSV** (resumen fiscal anual e inventario de bienes).
 
 ### 🏠 Inmuebles
-- **Propiedades**: fichas con dirección, referencia catastral, inquilinos vinculados, fianza y valor estimado.
+- **Propiedades**: fichas con dirección, referencia catastral, inquilinos vinculados, fianza y valor estimado. Listado ordenable **A-Z / Z-A** y agrupable por **tipo de inmueble** o **propietario**; los filtros y el orden viajan en la URL.
 - **Alquileres**: control mensual de cobros por inmueble y año, con estados automáticos (cobrado, parcial, atraso, exceso), colores manuales y cambios de renta con histórico.
 - **Gastos**: vista transversal con calendario por mes y filtro de tipo (todos, solo periódicos o solo puntuales) y facturas.
 - **Fiscal**: resumen IRPF de alquileres en la sección general (`/inmuebles/fiscal`): filtros por propietario, provincia y año; ingresos íntegros, gastos deducibles (puntuales y periódicos), rendimiento neto con reducción del 50% y CSV descargable.

@@ -1,5 +1,5 @@
 import { useCallback, useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Property, PropertyStatus, AssetItem, RentPayment, RecurringExpenseSchedule, Tenant } from '@/types'
 import { subscribeToProperties } from './propertiesService'
 import { softDeleteProperty } from '@/features/trash/trashService'
@@ -19,8 +19,44 @@ import { getDefaultOwner, getOwnerOptions } from '@/utils/owners'
 import { useMoney } from '@/features/privacy/money'
 import { useToast } from '@/components/ui/ToastProvider'
 import TenantsPage from '@/features/tenants/TenantsPage'
+import {
+  PROPERTY_TYPE_ICONS,
+  PROPERTY_TYPE_LABELS,
+  groupProperties,
+  sortProperties,
+  type PropertyGroupBy,
+  type PropertySortBy,
+} from './propertyList'
 
 export type PropertiesTab = 'properties' | 'rentals' | 'expenses' | 'fiscal' | 'tenants'
+
+const PROPERTY_LIST_STORAGE_KEY = 'legacy-manager:inmuebles:lista'
+
+function readPropertyListStored(): { groupBy: PropertyGroupBy; sortBy: PropertySortBy } {
+  try {
+    const raw = window.localStorage.getItem(PROPERTY_LIST_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) as { groupBy?: string; sortBy?: string } : {}
+    return {
+      groupBy: parsed.groupBy === 'type' || parsed.groupBy === 'owner' ? parsed.groupBy : 'none',
+      sortBy: parsed.sortBy === 'name-desc' ? 'name-desc' : 'name-asc',
+    }
+  } catch {
+    return { groupBy: 'none', sortBy: 'name-asc' }
+  }
+}
+
+function parseGroupParam(value: string | null): PropertyGroupBy | null {
+  if (value === 'tipo') return 'type'
+  if (value === 'propietario') return 'owner'
+  if (value === 'ninguno') return 'none'
+  return null
+}
+
+function parseSortParam(value: string | null): PropertySortBy | null {
+  if (value === 'nombre-desc') return 'name-desc'
+  if (value === 'nombre-asc') return 'name-asc'
+  return null
+}
 
 const OVERVIEW_TABS: Array<{ value: PropertiesTab; label: string; to: string }> = [
   { value: 'properties', label: 'Inmuebles', to: '/inmuebles' },
@@ -30,27 +66,11 @@ const OVERVIEW_TABS: Array<{ value: PropertiesTab; label: string; to: string }> 
   { value: 'tenants', label: 'Inquilinos', to: '/inmuebles/inquilinos' },
 ]
 
-const TYPE_ICONS: Record<string, string> = {
-  apartment: '🏢',
-  commercial: '🏪',
-  garage: '🚗',
-  storage: '📦',
-  house: '🏡',
-  rural: '🌳',
-}
-
-const TYPE_LABELS: Record<string, string> = {
-  apartment: 'Piso',
-  commercial: 'Local',
-  garage: 'Garaje',
-  storage: 'Trastero',
-  house: 'Casa',
-  rural: 'Finca',
-}
-
 export default function PropertiesPage({ tab = 'properties' }: { tab?: PropertiesTab }) {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const overview = tab
+  const initialListPreferences = useMemo(readPropertyListStored, [])
   const [properties, setProperties] = useState<Property[]>([])
   const [assets, setAssets] = useState<AssetItem[]>([])
   const [tenants, setTenants] = useState<Tenant[]>([])
@@ -70,8 +90,32 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
 
   // Filters & Search
   const [statusFilter, setStatusFilter] = useState<'all' | PropertyStatus>('all')
-  const [ownerFilter, setOwnerFilter] = useState('all')
+  const [ownerFilter, setOwnerFilter] = useState(() => searchParams.get('propietario') ?? 'all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [groupBy, setGroupBy] = useState<PropertyGroupBy>(
+    () => parseGroupParam(searchParams.get('agrupar')) ?? initialListPreferences.groupBy,
+  )
+  const [sortBy, setSortBy] = useState<PropertySortBy>(
+    () => parseSortParam(searchParams.get('orden')) ?? initialListPreferences.sortBy,
+  )
+
+  // Las preferencias viajan en la URL, como en Bienes, y se recuerdan en el navegador.
+  useEffect(() => {
+    if (overview !== 'properties') return
+    const next = new URLSearchParams(searchParams)
+    if (groupBy === 'none') next.delete('agrupar')
+    else next.set('agrupar', groupBy === 'type' ? 'tipo' : 'propietario')
+    if (sortBy === 'name-asc') next.delete('orden')
+    else next.set('orden', 'nombre-desc')
+    if (ownerFilter === 'all') next.delete('propietario')
+    else next.set('propietario', ownerFilter)
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
+    try {
+      window.localStorage.setItem(PROPERTY_LIST_STORAGE_KEY, JSON.stringify({ groupBy, sortBy }))
+    } catch {
+      // Sin localStorage se sigue usando la URL.
+    }
+  }, [overview, groupBy, sortBy, ownerFilter, searchParams, setSearchParams])
 
   useEffect(() => {
     const unsubscribe = subscribeToProperties(
@@ -212,6 +256,15 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       return matchesStatus && matchesOwner && matchesSearch
     })
   }, [properties, statusFilter, ownerFilter, searchQuery, tenantNamesFor])
+
+  const sortedProperties = useMemo(
+    () => sortProperties(filteredProperties, sortBy),
+    [filteredProperties, sortBy],
+  )
+  const propertyGroups = useMemo(
+    () => groupProperties(sortedProperties, groupBy),
+    [sortedProperties, groupBy],
+  )
 
   const handleOpenAddModal = () => {
     setEditingProperty(null)
@@ -446,6 +499,28 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
             />
           </svg>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={groupBy}
+            onChange={(event) => setGroupBy(event.target.value as PropertyGroupBy)}
+            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+            aria-label="Agrupar inmuebles"
+          >
+            <option value="none">Agrupar: sin agrupar</option>
+            <option value="type">Agrupar: tipo de inmueble</option>
+            <option value="owner">Agrupar: propietario</option>
+          </select>
+          <select
+            value={sortBy}
+            onChange={(event) => setSortBy(event.target.value as PropertySortBy)}
+            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+            aria-label="Ordenar inmuebles"
+          >
+            <option value="name-asc">Nombre A-Z</option>
+            <option value="name-desc">Nombre Z-A</option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -478,8 +553,20 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredProperties.map((prop) => (
+        <div className="space-y-6">
+          {propertyGroups.map((group) => (
+            <section key={group.key}>
+              {group.label && (
+                <header className="mb-3 flex items-center justify-between gap-3 px-1">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-slate-200">
+                    <span aria-hidden="true">{group.icon}</span>
+                    {group.label}
+                  </h3>
+                  <span className="text-xs text-slate-500">{group.items.length} inmueble{group.items.length === 1 ? '' : 's'}</span>
+                </header>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {group.items.map((prop) => (
             <div
               key={prop.id}
               role="link"
@@ -493,13 +580,13 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
               <div className="p-5 pb-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-2xl shrink-0">{TYPE_ICONS[prop.type] || '🏠'}</span>
+                    <span className="text-2xl shrink-0">{PROPERTY_TYPE_ICONS[prop.type] || '🏠'}</span>
                     <div className="min-w-0">
                       <h4 className="text-base font-bold text-slate-100 truncate" title={prop.name}>
                         {prop.name}
                       </h4>
                       <p className="text-xs text-slate-400 font-medium">
-                        {TYPE_LABELS[prop.type] || 'Inmueble'} · {prop.city} ({prop.province})
+                        {PROPERTY_TYPE_LABELS[prop.type] || 'Inmueble'} · {prop.city} ({prop.province})
                       </p>
                       <div className="mt-1">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 text-teal-200 text-[10px] font-bold border border-slate-700">
@@ -619,6 +706,9 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                 </div>
               </div>
             </div>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}

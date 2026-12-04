@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import type { Property } from '@/types'
+import { groupProperties, sortProperties } from './propertyList'
+
+function property(overrides: Partial<Property> = {}): Property {
+  return {
+    id: 'p1',
+    name: 'Piso',
+    owner: 'Gabriel',
+    type: 'apartment',
+    status: 'rented',
+    address: '',
+    city: '',
+    province: 'Sevilla',
+    ...overrides,
+  }
+}
+
+describe('sortProperties', () => {
+  it('ordena alfabéticamente A-Z por defecto', () => {
+    const sorted = sortProperties([
+      property({ id: 'b', name: 'Zurbano' }),
+      property({ id: 'a', name: 'Alameda' }),
+      property({ id: 'c', name: 'Bécquer' }),
+    ], 'name-asc')
+    expect(sorted.map((item) => item.name)).toEqual(['Alameda', 'Bécquer', 'Zurbano'])
+  })
+
+  it('ordena Z-A', () => {
+    const sorted = sortProperties([
+      property({ id: 'a', name: 'Alameda' }),
+      property({ id: 'c', name: 'Bécquer' }),
+    ], 'name-desc')
+    expect(sorted.map((item) => item.name)).toEqual(['Bécquer', 'Alameda'])
+  })
+
+  it('no muta el array original', () => {
+    const original = [property({ name: 'B' }), property({ id: 'p2', name: 'A' })]
+    sortProperties(original, 'name-asc')
+    expect(original.map((item) => item.name)).toEqual(['B', 'A'])
+  })
+})
+
+describe('groupProperties', () => {
+  it('agrupa por tipo en el orden canónico', () => {
+    const groups = groupProperties([
+      property({ id: '1', type: 'garage' }),
+      property({ id: '2', type: 'apartment' }),
+      property({ id: '3', type: 'house' }),
+    ], 'type')
+    expect(groups.map((group) => group.label)).toEqual(['Piso', 'Casa', 'Garaje'])
+  })
+
+  it('agrupa por propietario alfabéticamente', () => {
+    const groups = groupProperties([
+      property({ id: '1', owner: 'Gabriel' }),
+      property({ id: '2', owner: 'Elena' }),
+      property({ id: '3', owner: 'Gabriel' }),
+    ], 'owner')
+    expect(groups.map((group) => group.label)).toEqual(['Elena', 'Gabriel'])
+    expect(groups.find((group) => group.label === 'Gabriel')?.items).toHaveLength(2)
+  })
+
+  it('sin agrupar devuelve un único grupo', () => {
+    const groups = groupProperties([property()], 'none')
+    expect(groups).toHaveLength(1)
+    expect(groups[0].label).toBe('')
+  })
+})
