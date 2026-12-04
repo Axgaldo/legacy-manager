@@ -332,7 +332,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   return (
     <div className="space-y-7">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2">
+      <div className="flex flex-col desktop:flex-row desktop:items-center desktop:justify-between gap-4 pb-2">
         <div>
           <h2 className="text-2xl font-bold text-slate-100 tracking-tight">Inmuebles</h2>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -379,7 +379,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       {overview === 'properties' ? <>
 
       {/* KPI Cards Overview */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 desktop:grid-cols-4 gap-4">
         {/* Total Inmuebles */}
         <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xs">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
@@ -429,10 +429,10 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
         </div>
       </div>
 
-      <section aria-label="Resumen de alquileres del mes" className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:grid-cols-3 sm:p-5">
+      <section aria-label="Resumen de alquileres del mes" className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 desktop:grid-cols-3 desktop:p-5">
         <div><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Mes actual</p><p className="mt-1 text-base font-semibold capitalize text-slate-100">{currentMonthLabel}</p><p className="mt-1 text-xs text-slate-500">Cobros esperados: {money.formatEuro(currentMonthSummary.expected)}</p></div>
-        <div className="border-t border-slate-800 pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Cobrado este mes</p><p className="mt-1 text-xl font-semibold text-teal-300">{money.formatEuro(currentMonthSummary.collected)}</p><p className="mt-1 text-xs text-slate-500">{currentMonthSummary.expected > 0 ? `${Math.round(currentMonthSummary.collected / currentMonthSummary.expected * 100)}% de lo esperado` : 'Sin rentas previstas'}</p></div>
-        <div className={`border-t border-slate-800 pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0 ${currentMonthSummary.arrearsAmount > 0 ? 'text-red-300' : 'text-slate-300'}`}><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Atrasos de meses anteriores</p><p className="mt-1 text-xl font-semibold">{money.formatEuro(currentMonthSummary.arrearsAmount)}</p><p className="mt-1 text-xs">{currentMonthSummary.arrearsCount ? `⚠ ${currentMonthSummary.arrearsCount} mensualidad(es) pendiente(s)` : '✓ Sin atrasos registrados'}</p></div>
+        <div className="border-t border-slate-800 pt-3 desktop:border-l desktop:border-t-0 desktop:pl-5 desktop:pt-0"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Cobrado este mes</p><p className="mt-1 text-xl font-semibold text-teal-300">{money.formatEuro(currentMonthSummary.collected)}</p><p className="mt-1 text-xs text-slate-500">{currentMonthSummary.expected > 0 ? `${Math.round(currentMonthSummary.collected / currentMonthSummary.expected * 100)}% de lo esperado` : 'Sin rentas previstas'}</p></div>
+        <div className={`border-t border-slate-800 pt-3 desktop:border-l desktop:border-t-0 desktop:pl-5 desktop:pt-0 ${currentMonthSummary.arrearsAmount > 0 ? 'text-red-300' : 'text-slate-300'}`}><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Atrasos de meses anteriores</p><p className="mt-1 text-xl font-semibold">{money.formatEuro(currentMonthSummary.arrearsAmount)}</p><p className="mt-1 text-xs">{currentMonthSummary.arrearsCount ? `⚠ ${currentMonthSummary.arrearsCount} mensualidad(es) pendiente(s)` : '✓ Sin atrasos registrados'}</p></div>
       </section>
 
       {/* Filter and Search Bar */}
@@ -500,7 +500,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col desktop:flex-row desktop:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 bg-slate-800/60 rounded-xl max-w-fit">
           <button
             onClick={() => setStatusFilter('all')}
@@ -550,7 +550,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar por nombre, calle o inquilino…"
-            className="w-full sm:w-72 px-3.5 py-2 pl-9 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder:text-slate-500 focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+            className="w-full desktop:w-72 px-3.5 py-2 pl-9 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder:text-slate-500 focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
           />
           <svg
             className="w-4 h-4 text-slate-400 absolute left-3 top-2.5"
@@ -632,7 +632,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                   <span className="text-xs text-slate-500">{group.items.length} inmueble{group.items.length === 1 ? '' : 's'}</span>
                 </header>
               )}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 desktop:grid-cols-3 gap-5">
                 {group.items.map((prop) => (
             <div
               key={prop.id}

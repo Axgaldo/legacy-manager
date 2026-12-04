@@ -6,6 +6,11 @@ export default {
   ],
   theme: {
     extend: {
+      screens: {
+        // Tablets en vertical y móviles usan el layout compacto; a partir de
+        // 1024 px en horizontal se comporta como escritorio.
+        desktop: { raw: '(orientation: landscape) and (min-width: 1024px)' },
+      },
       colors: {
         // Brand palette — can be customised later
         primary: {

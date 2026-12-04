@@ -75,6 +75,14 @@ export default function AppLayout() {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
+  // Al pasar a layout de escritorio (tablet en horizontal), el menú móvil sobra.
+  useEffect(() => {
+    const media = window.matchMedia('(orientation: landscape) and (min-width: 1024px)')
+    const closeMenu = () => { if (media.matches) setMenuOpen(false) }
+    media.addEventListener('change', closeMenu)
+    return () => media.removeEventListener('change', closeMenu)
+  }, [])
+
   const searchTrigger = (
     <button
       type="button"
@@ -186,15 +194,15 @@ export default function AppLayout() {
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100">
-      <div className="hidden md:block">{sidebar}</div>
-      {menuOpen && <div className="fixed inset-0 z-50 md:hidden"><button aria-label="Cerrar menú" className="absolute inset-0 bg-black/70" onClick={() => setMenuOpen(false)} /> <div className="relative h-full w-72 max-w-[85vw]">{sidebar}</div></div>}
+      <div className="hidden desktop:block">{sidebar}</div>
+      {menuOpen && <div className="fixed inset-0 z-50 desktop:hidden"><button aria-label="Cerrar menú" className="absolute inset-0 bg-black/70" onClick={() => setMenuOpen(false)} /> <div className="relative h-full w-72 max-w-[85vw]">{sidebar}</div></div>}
       <main className="flex-1 overflow-y-auto min-w-0">
-        <header className="md:hidden sticky top-0 z-30 flex items-center gap-3 px-4 py-3 bg-slate-900/95 border-b border-slate-800 backdrop-blur">
+        <header className="desktop:hidden sticky top-0 z-30 flex items-center gap-3 px-4 py-3 bg-slate-900/95 border-b border-slate-800 backdrop-blur">
           <button onClick={() => setMenuOpen(true)} aria-label="Abrir menú" className="p-2 rounded-lg hover:bg-slate-800"><span className="text-xl">☰</span></button>
           <span className="min-w-0 flex-1 truncate font-semibold">{navItems.find((item) => item.to === '/' ? location.pathname === '/' : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`))?.label ?? 'Legacy Manager'}</span>
           <button onClick={() => setSearchOpen(true)} aria-label="Buscar" className="p-2 rounded-lg hover:bg-slate-800"><span className="text-lg">⌕</span></button>
         </header>
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
+        <div className="max-w-6xl mx-auto px-4 desktop:px-8 py-6 desktop:py-8">
           {/* Keeps the sidebar alive if one screen fails; the global boundary is the last resort. */}
           <ErrorBoundary compact resetKey={location.pathname}>
             <Suspense fallback={<PageLoader compact />}>

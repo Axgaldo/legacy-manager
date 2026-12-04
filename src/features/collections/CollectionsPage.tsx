@@ -597,7 +597,7 @@ export default function CollectionsPage() {
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-col gap-4 pb-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 pb-2 desktop:flex-row desktop:items-center desktop:justify-between">
         <div>
           {isLanding ? (
             <>
@@ -672,7 +672,7 @@ export default function CollectionsPage() {
       {isLanding ? (
         <section className="space-y-3">
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400">Colecciones</h3>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 desktop:grid-cols-3">
             {collectionStats.map((collection) => (
               <button
                 key={collection.key}
@@ -746,7 +746,7 @@ export default function CollectionsPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-2.5 border-t border-slate-800 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 border-t border-slate-800 pt-4 text-xs desktop:grid-cols-3">
               {isNumismaticaCollection && (
                 <select value={selectedNumismaticaType} onChange={(event) => setSelectedNumismaticaType(event.target.value)} className={filterInputClass}>
                   <option value="all">Tipo: todo</option>
@@ -788,7 +788,7 @@ export default function CollectionsPage() {
               )}
             </div>
 
-            <div className="flex flex-col gap-2.5 border-t border-slate-800 pt-4 text-xs sm:flex-row">
+            <div className="flex flex-col gap-2.5 border-t border-slate-800 pt-4 text-xs desktop:flex-row">
               <div className="relative flex-1">
                 <input
                   type="text"
@@ -803,7 +803,7 @@ export default function CollectionsPage() {
                 )}
               </div>
               {!isNumismaticaCollection && (
-                <div className="relative sm:w-56">
+                <div className="relative desktop:w-56">
                   <button
                     type="button"
                     aria-expanded={tagFilterOpen}
@@ -846,7 +846,7 @@ export default function CollectionsPage() {
               <select
                 value={groupBy}
                 onChange={(event) => setGroupBy(event.target.value as NumismaticaGroupBy)}
-                className={`${filterInputClass} sm:w-52`}
+                className={`${filterInputClass} desktop:w-52`}
                 aria-label="Agrupar por"
               >
                 <option value="none">Agrupar: sin agrupar</option>
@@ -857,7 +857,7 @@ export default function CollectionsPage() {
               <select
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value as NumismaticaSortBy)}
-                className={`${filterInputClass} sm:w-56`}
+                className={`${filterInputClass} desktop:w-56`}
                 aria-label="Ordenar por"
               >
                 {sortOptions.map((option) => (
@@ -952,7 +952,7 @@ export default function CollectionsPage() {
               addLabel={isNumismaticaCollection ? 'Añadir moneda o medalla' : 'Añadir bien'}
             />
           ) : view === 'albums' ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid gap-4 desktop:grid-cols-3">
               {albumCards.map((container) => (
                 <AlbumCard key={container.key} container={container} onOpen={openAlbum} />
               ))}
@@ -1188,7 +1188,7 @@ function AssetGrid({ assets, onOpen, onEdit, onDelete, resolveName }: { assets: 
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-5 desktop:grid-cols-3">
         {visible.map((asset) => (
           <AssetCard key={asset.id} asset={asset} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} ownerName={resolveName(asset.ownerId, asset.owner)} />
         ))}
