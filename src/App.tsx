@@ -17,6 +17,7 @@ const TenantDetailPage   = lazy(() => import('@/features/tenants/TenantDetailPag
 const CollectionsPage    = lazy(() => import('@/features/collections/CollectionsPage'))
 const HomePage           = lazy(() => import('@/features/home/HomePage'))
 const OwnersPage         = lazy(() => import('@/features/owners/OwnersPage'))
+const OwnerDetailPage    = lazy(() => import('@/features/owners/OwnerDetailPage'))
 const TrashPage          = lazy(() => import('@/features/trash/TrashPage'))
 
 /** Keeps old /inquilinos/:id links working after moving Inquilinos under Inmuebles. */
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="/bienes/:assetSlug" element={<CollectionsPage />} />
 
             <Route path="/propietarios" element={<OwnersPage />} />
+            <Route path="/propietarios/:ownerId" element={<OwnerDetailPage />} />
 
             <Route path="/papelera" element={<TrashPage />} />
 

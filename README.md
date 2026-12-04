@@ -23,7 +23,7 @@ La portada `/` resume todo el patrimonio: **avisos** de contratos que vencen y r
 - **Evolución anual**: pestaña por inmueble con ingresos cobrados vs gastos de los últimos 5 ejercicios, neto y valor actual, además de un **PDF resumen** imprimible para el gestor.
 
 ### 👥 Propietarios
-Página `/propietarios` con el patrimonio agrupado por titular: totales, gráfica de inmuebles vs bienes y tarjetas con accesos directos a Inmuebles o Bienes **ya filtrados por ese propietario**. Los propietarios son **entidades propias** (`owners`): se pueden crear, renombrar y eliminar sin tocar sus inmuebles ni bienes, que guardan una referencia `ownerId`. La primera vez se migran automáticamente los nombres antiguos.
+El índice `/propietarios` es un resumen ultra limpio: una tarjeta por titular con su nombre y el número de **inmuebles** y **bienes**, sin importes ni comparaciones. Al pulsar se abre su **ficha propia** (`/propietarios/:ownerId`) con gráficas de composición del patrimonio y flujo mensual, KPIs, y dos tarjetas grandes clicables de Inmuebles y Bienes que llevan a sus secciones **ya filtradas por ese propietario**. Los propietarios son **entidades propias** (`owners`): se pueden crear, renombrar y eliminar sin tocar sus inmuebles ni bienes, que guardan una referencia `ownerId`.
 
 ### 🏺 Bienes y Activos
 
@@ -124,7 +124,7 @@ src/
 │   ├── privacy/           # Modo incógnito y formato central de importes
 │   ├── properties/        # Inmuebles: fichas, alquileres, gastos, contratos
 │   └── tenants/           # Inquilinos y sus documentos
-│   ├── owners/            # Propietarios: resumen por titular y renombrado
+│   ├── owners/            # Propietarios: índice, ficha por titular y renombrado
 ├── hooks/ lib/ utils/     # Firebase, Storage y utilidades (slugs, compresión…)
 └── types/                 # Modelos compartidos de Firestore
 ```

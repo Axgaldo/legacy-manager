@@ -10,13 +10,12 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { subscribeToCollection } from '@/lib/firestoreSubscriptions'
 import type { Owner } from '@/types'
 import { slugify } from '@/utils/slugs'
-import { DEFAULT_OWNER_NAME } from '@/utils/owners'
+import { DEFAULT_OWNER_NAME, normalizeOwnerKey } from '@/utils/owners'
 
 /**
  * Propietarios como entidad: colección `owners` + `ownerId` en inmuebles y
@@ -25,16 +24,13 @@ import { DEFAULT_OWNER_NAME } from '@/utils/owners'
  */
 
 const OWNERS = 'owners'
-const BATCH_LIMIT = 400
-const MIGRATION_KEY = 'legacy-manager:owners-migration:v1'
-const DEFAULT_OWNER = DEFAULT_OWNER_NAME
 
 export interface RenameOwnerResult {
   renamed: boolean
 }
 
 export function normalizeOwnerName(name: string): string {
-  return name.trim().toLocaleLowerCase('es')
+  return normalizeOwnerKey(name)
 }
 
 function ownerDocId(name: string): string {
@@ -68,7 +64,7 @@ export function subscribeToOwners(
 
 /** Devuelve el propietario con ese nombre, creándolo si no existe. */
 export async function ensureOwnerByName(name: string): Promise<{ id: string; name: string }> {
-  const clean = name.trim() || DEFAULT_OWNER
+  const clean = name.trim() || DEFAULT_OWNER_NAME
   const lower = normalizeOwnerName(clean)
   const existing = await getDocs(query(collection(db, OWNERS), where('nameLower', '==', lower)))
   if (existing.docs[0]) {
@@ -153,7 +149,7 @@ export async function deleteOwner(ownerId: string): Promise<void> {
     getDocs(collection(db, 'properties')),
     getDocs(collection(db, 'assets')),
   ])
-  const legacyOwnerKey = (data: Record<string, any>) => normalizeOwnerName(String(data.owner ?? '').trim() || DEFAULT_OWNER)
+  const legacyOwnerKey = (data: Record<string, any>) => normalizeOwnerName(String(data.owner ?? '').trim() || DEFAULT_OWNER_NAME)
   const usedByProperty = properties.docs.some((item) => (
     item.data().ownerId === ownerId
     || (!item.data().ownerId && legacyOwnerKey(item.data()) === lower)
@@ -167,113 +163,4 @@ export async function deleteOwner(ownerId: string): Promise<void> {
   }
 
   await deleteDoc(doc(db, OWNERS, ownerId))
-}
-
-let migrationPromise: Promise<{ owners: number; documents: number }> | null = null
-
-/**
- * Migración idempotente: crea un propietario por cada nombre heredado y añade
- * `ownerId` a los inmuebles/bienes que aún no lo tienen. Se ejecuta una vez por
- * navegador (marca en `localStorage`) para no releer todos los bienes en cada
- * carga; cualquier dispositivo nuevo la repite una vez y no escribe nada si ya
- * está migrado.
- */
-export function ensureOwnersMigrated(): Promise<{ owners: number; documents: number }> {
-  const alreadyDone = (() => {
-    try {
-      return typeof window !== 'undefined' && window.localStorage.getItem(MIGRATION_KEY) === '1'
-    } catch {
-      return false
-    }
-  })()
-  if (alreadyDone) return Promise.resolve({ owners: 0, documents: 0 })
-
-  if (!migrationPromise) {
-    migrationPromise = migrateLegacyOwners()
-      .then((result) => {
-        const online = typeof navigator === 'undefined' || navigator.onLine
-        if (online) {
-          try {
-            window.localStorage.setItem(MIGRATION_KEY, '1')
-          } catch {
-            // Sin localStorage se repetirá la migración, pero es idempotente.
-          }
-        }
-        return result
-      })
-      .catch((error) => {
-        migrationPromise = null
-        throw error
-      })
-  }
-  return migrationPromise
-}
-
-async function migrateLegacyOwners(): Promise<{ owners: number; documents: number }> {
-  const [ownersSnapshot, properties, assets] = await Promise.all([
-    getDocs(collection(db, OWNERS)),
-    getDocs(collection(db, 'properties')),
-    getDocs(collection(db, 'assets')),
-  ])
-
-  const byName = new Map<string, { id: string; name: string }>()
-  const byId = new Map<string, { id: string; name: string }>()
-  ownersSnapshot.docs.forEach((item) => {
-    const owner = { id: item.id, name: String(item.data().name ?? '').trim() || 'Sin nombre' }
-    byId.set(owner.id, owner)
-    byName.set(normalizeOwnerName(owner.name), owner)
-  })
-
-  const resolveOwner = async (name: string): Promise<string> => {
-    const clean = name.trim() || DEFAULT_OWNER
-    const lower = normalizeOwnerName(clean)
-    const existing = byName.get(lower)
-    if (existing) return existing.id
-
-    const wantedId = ownerDocId(clean)
-    const occupied = byId.get(wantedId)
-    if (occupied) {
-      // Colisión de slug con otro nombre: se crea uno aleatorio.
-      const created = await addDoc(collection(db, OWNERS), {
-        name: clean,
-        nameLower: lower,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      })
-      const owner = { id: created.id, name: clean }
-      byId.set(owner.id, owner)
-      byName.set(lower, owner)
-      return owner.id
-    }
-
-    await setDoc(doc(db, OWNERS, wantedId), {
-      name: clean,
-      nameLower: lower,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-    const owner = { id: wantedId, name: clean }
-    byId.set(owner.id, owner)
-    byName.set(lower, owner)
-    return owner.id
-  }
-
-  const pending: Array<{ ref: ReturnType<typeof doc>; ownerId: string; ownerName: string }> = []
-  for (const item of [...properties.docs, ...assets.docs]) {
-    const data = item.data()
-    if (data.ownerId) continue
-    const name = String(data.owner ?? '').trim() || DEFAULT_OWNER
-    const ownerId = await resolveOwner(name)
-    pending.push({ ref: item.ref, ownerId, ownerName: byId.get(ownerId)?.name ?? name })
-  }
-
-  for (let index = 0; index < pending.length; index += BATCH_LIMIT) {
-    const batch = writeBatch(db)
-    pending.slice(index, index + BATCH_LIMIT).forEach(({ ref, ownerId, ownerName }) => {
-      batch.update(ref, { ownerId, owner: ownerName, updatedAt: serverTimestamp() })
-    })
-    await batch.commit()
-  }
-
-  return { owners: byId.size, documents: pending.length }
 }

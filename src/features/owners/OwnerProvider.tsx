@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Owner } from '@/types'
 import { buildOwnerResolver, DEFAULT_OWNER_NAME, normalizeOwnerKey } from '@/utils/owners'
-import { ensureOwnersMigrated, subscribeToOwners } from './ownersService'
+import { subscribeToOwners } from './ownersService'
 
 interface OwnerContextValue {
   owners: Owner[]
@@ -15,8 +15,9 @@ interface OwnerContextValue {
 const OwnerContext = createContext<OwnerContextValue | null>(null)
 
 /**
- * Directorio de propietarios para toda la app. También lanza la migración
- * automática de los datos antiguos basados en `owner` a `ownerId`.
+ * Directorio de propietarios para toda la app. La migración de los datos
+ * antiguos (`owner` → `ownerId`) fue un proceso único en 2.0.0 y ya no se
+ * ejecuta: los documentos nuevos guardan `ownerId` al crearse.
  */
 export function OwnerProvider({ children }: { children: ReactNode }) {
   const [owners, setOwners] = useState<Owner[]>([])
@@ -26,12 +27,6 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     (items) => { setOwners(items); setLoading(false) },
     (error) => { console.error('No se pudieron cargar los propietarios:', error); setLoading(false) },
   ), [])
-
-  useEffect(() => {
-    void ensureOwnersMigrated().catch((error) => {
-      console.error('No se pudo completar la migración de propietarios:', error)
-    })
-  }, [])
 
   const resolveName = useMemo(() => buildOwnerResolver(owners), [owners])
 
