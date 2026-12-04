@@ -32,6 +32,7 @@ const QUICK_TAGS = ['ORO', 'PLATA', 'COBRE', 'BRONCE', 'ACERO', 'MADERA', 'CUERO
 const NUMISMATICA_QUICK_TAGS = ['RARA', 'ESCASA', 'S/C', 'AGUJERO', 'CANTO ESTRIADO', 'INVERTIDA', 'VARIANTE', 'DEFECTO', 'REPASADA', 'CONJUNTO', 'MBC', 'EBC']
 const MATERIAL_TAGS = ['ORO', 'PLATA', 'COBRE', 'BRONCE', 'ACERO', 'MADERA', 'CUERO', 'PLÁSTICO']
 const inputClass = 'w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20'
+const AI_FIELD_CLASS = 'border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10'
 
 interface AssetModalProps {
   isOpen: boolean
@@ -236,6 +237,7 @@ export default function AssetModal({
   const [tagInput, setTagInput] = useState('')
   const [currentValue, setCurrentValue] = useState('')
   const [valueSource, setValueSource] = useState('')
+  const [aiFields, setAiFields] = useState<Set<string>>(new Set())
   const [acquisitionPrice, setAcquisitionPrice] = useState('')
   const [notes, setNotes] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
@@ -286,6 +288,7 @@ export default function AssetModal({
     setErrorMsg('')
     setCompressStatus('')
     setPhotoMenuOpen(false)
+    setAiFields(new Set())
     setEraTouched(Boolean(assetToEdit?.era))
     setRulerTouched(Boolean(assetToEdit?.ruler))
 
@@ -399,6 +402,8 @@ export default function AssetModal({
     ? Boolean(numismaticaData.market_value.trim())
     : Boolean(currentValue.trim())
 
+  const aiFieldClass = (field: string) => (aiFields.has(field) ? ` ${AI_FIELD_CLASS}` : '')
+
   const buildAiDetails = () => {
     if (isNumismatica) {
       return [
@@ -421,6 +426,7 @@ export default function AssetModal({
     if (isNumismatica) {
       const result = applyNumismaticaSuggestions(fields, numismaticaData, isMedal ? 'medalla' : 'moneda')
       setNumismaticaData(result.next)
+      setAiFields(new Set(result.applied))
       if (result.next.numismatica_type !== numismaticaData.numismatica_type) {
         setEraTouched(false)
         setRulerTouched(false)
@@ -428,6 +434,7 @@ export default function AssetModal({
       let applied = result.applied.length
       if (suggestedNotes && !notes.trim()) {
         setNotes(suggestedNotes)
+        setAiFields((current) => new Set([...current, 'notes']))
         applied++
       }
       return applied
@@ -440,6 +447,7 @@ export default function AssetModal({
     setPlaceOfOrigin(result.next.placeOfOrigin)
     setTags(result.next.tags)
     setNotes(result.next.notes)
+    setAiFields(new Set(result.applied))
     return result.applied.length
   }
 
@@ -455,10 +463,12 @@ export default function AssetModal({
         market_value: String(Math.round(value.amount)),
         value_source: source,
       }))
+      setAiFields((current) => new Set([...current, 'market_value', 'value_source']))
       return
     }
     setCurrentValue(String(Math.round(value.amount)))
     setValueSource(source)
+    setAiFields((current) => new Set([...current, 'currentValue', 'value_source']))
   }
 
   const openPhotoOptions = () => {
@@ -666,8 +676,8 @@ export default function AssetModal({
           <div className="space-y-5 lg:col-start-1 lg:row-start-1">
             {!isNumismatica && (
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Nombre *</label>
-                <input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej. Ordenador portátil Dell XPS, cuadro al óleo…" className={inputClass} />
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Nombre *{aiFields.has('name') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                <input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej. Ordenador portátil Dell XPS, cuadro al óleo…" className={`${inputClass}${aiFieldClass('name')}`} />
               </div>
             )}
 
@@ -700,26 +710,26 @@ export default function AssetModal({
             {!isNumismatica && (
               <>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Marca / modelo / autor</label>
-                  <input value={brandOrAuthor} onChange={(event) => setBrandOrAuthor(event.target.value)} placeholder="Ej. Omega Seamaster, Sony, autor de la obra…" className={inputClass} />
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Marca / modelo / autor{aiFields.has('brandOrAuthor') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                  <input value={brandOrAuthor} onChange={(event) => setBrandOrAuthor(event.target.value)} placeholder="Ej. Omega Seamaster, Sony, autor de la obra…" className={`${inputClass}${aiFieldClass('brandOrAuthor')}`} />
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Año</label>
-                    <input type="number" value={year} onChange={(event) => setYear(event.target.value)} placeholder="Año de fabricación, creación o emisión" className={inputClass} />
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Año{aiFields.has('year') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                    <input type="number" value={year} onChange={(event) => setYear(event.target.value)} placeholder="Año de fabricación, creación o emisión" className={`${inputClass}${aiFieldClass('year')}`} />
                     {detectedEra && <p className="mt-1.5 text-xs text-teal-300">Época calculada: {detectedEra}</p>}
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Lugar de origen</label>
-                    <input value={placeOfOrigin} onChange={(event) => setPlaceOfOrigin(event.target.value)} placeholder="País, región o lugar" className={inputClass} />
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Lugar de origen{aiFields.has('placeOfOrigin') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                    <input value={placeOfOrigin} onChange={(event) => setPlaceOfOrigin(event.target.value)} placeholder="País, región o lugar" className={`${inputClass}${aiFieldClass('placeOfOrigin')}`} />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Valor estimado (€)</label>
-                    <input type="number" min="0" step="0.01" value={currentValue} onChange={(event) => setCurrentValue(event.target.value)} className={inputClass} />
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Valor estimado (€){aiFields.has('currentValue') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                    <input type="number" min="0" step="0.01" value={currentValue} onChange={(event) => setCurrentValue(event.target.value)} className={`${inputClass}${aiFieldClass('currentValue')}`} />
                   </div>
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Precio de adquisición (€)</label>
@@ -732,6 +742,7 @@ export default function AssetModal({
             {isNumismatica && (
               <NumismaticaFields
                 values={numismaticaData}
+                aiFields={aiFields}
                 onChange={handleNumismaticaChange}
                 suggestions={numismaticaSuggestions}
                 namePreview={effectiveName}
@@ -874,12 +885,14 @@ export default function AssetModal({
               buildDetails={buildAiDetails}
               onApplyFields={applyAiFields}
               onApplyValue={applyAiValue}
+              existingTags={tags}
+              onAddSuggestedTag={addTag}
             />
           </aside>
 
           <div className="lg:col-start-1 lg:row-start-2">
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Comentarios / notas</label>
-            <textarea rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} className={inputClass} />
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Comentarios / notas{aiFields.has('notes') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+            <textarea rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} className={`${inputClass}${aiFieldClass('notes')}`} />
           </div>
 
           <div className="flex justify-end gap-3 border-t border-slate-700 pt-4 lg:col-span-2">

@@ -27,7 +27,6 @@ interface Env {
   GOOGLE_CSE_CX?: string
   BRAVE_SEARCH_API_KEY?: string
   SERPAPI_KEY?: string
-  SEARCH_PROVIDER?: 'brave' | 'serpapi' | 'google-cse'
   AI_USAGE?: KVNamespace
 }
 
@@ -49,6 +48,12 @@ interface ValueBody {
   name?: string
   details?: string
   images?: AiImage[]
+}
+
+interface AssistBody extends AnalyzeBody {
+  name?: string
+  details?: string
+  estimateValue?: boolean
 }
 
 interface AiField {
@@ -191,6 +196,26 @@ export default {
         return json({ result, usage }, 200, cors)
       }
 
+      if (url.pathname === '/assist') {
+        const body = await readJson<AssistBody>(request)
+        await assertWithinLimits(env, uid, 'analyze')
+        const analysis = await analyze(env, body)
+        let value = null
+        if (body.estimateValue) {
+          await assertWithinLimits(env, uid, 'value')
+          try {
+            const query = buildSearchQueryFromFields(analysis.fields, body)
+            const results = await webSearchAll(query, env)
+            value = extractMarketValue(results, query)
+            await recordUsage(env, uid, 'value')
+          } catch (valueError) {
+            console.error('No se pudo estimar el valor:', valueError)
+          }
+        }
+        const usage = await recordUsage(env, uid, 'analyze')
+        return json({ result: { ...analysis, value }, usage }, 200, cors)
+      }
+
       if (url.pathname === '/value') {
         const body = await readJson<ValueBody>(request)
         await assertWithinLimits(env, uid, 'value')
@@ -268,7 +293,7 @@ async function estimateValue(env: Env, body: ValueBody) {
   }
 
   const query = buildSearchQuery(body)
-  const searchResults = await webSearch(query, env)
+  const searchResults = await webSearchAll(query, env)
   const sources = searchResults.map((item) => ({ title: item.title, url: item.link }))
   const searchContext = searchResults.length
     ? `Resultados de búsqueda web:\n${searchResults.map((item, index) => (
@@ -433,26 +458,20 @@ interface WebResult {
   snippet: string
 }
 
-async function webSearch(query: string, env: Env): Promise<WebResult[]> {
+async function webSearchAll(query: string, env: Env): Promise<WebResult[]> {
   if (!query) return []
-  const forced = (env.SEARCH_PROVIDER ?? '').toLowerCase()
   const providers: Array<() => Promise<WebResult[]>> = []
+  if (env.SERPAPI_KEY) providers.push(() => serpApiSearch(query, env))
+  if (env.BRAVE_SEARCH_API_KEY) providers.push(() => braveSearch(query, env))
+  if (env.GOOGLE_CSE_KEY && env.GOOGLE_CSE_CX) providers.push(() => googleCseSearch(query, env))
 
-  if (forced === 'brave') providers.push(() => braveSearch(query, env))
-  else if (forced === 'serpapi') providers.push(() => serpApiSearch(query, env))
-  else if (forced === 'google-cse') providers.push(() => googleCseSearch(query, env))
-  else {
-    if (env.SERPAPI_KEY) providers.push(() => serpApiSearch(query, env))
-    if (env.BRAVE_SEARCH_API_KEY) providers.push(() => braveSearch(query, env))
-    if (env.GOOGLE_CSE_KEY && env.GOOGLE_CSE_CX) providers.push(() => googleCseSearch(query, env))
-  }
-
-  // Si el primer proveedor falla o no devuelve resultados, probamos el siguiente.
-  for (const provider of providers) {
-    const results = await provider()
-    if (results.length) return results
-  }
-  return []
+  const batches = await Promise.all(providers.map((provider) => provider().catch(() => [])))
+  const seen = new Set<string>()
+  return batches.flat().filter((result) => {
+    if (!result.link || seen.has(result.link)) return false
+    seen.add(result.link)
+    return true
+  })
 }
 
 async function braveSearch(query: string, env: Env): Promise<WebResult[]> {
@@ -526,6 +545,120 @@ function buildSearchQuery(body: ValueBody): string {
   const parts = [body.name, body.details].filter((value) => value && String(value).trim())
   if (!parts.length) return ''
   return `${parts.join(' ')} precio segunda mano España valor mercado`
+}
+
+function buildSearchQueryFromFields(fields: AiField[], body: AssistBody): string {
+  const map = new Map(fields.map((field) => [field.field, field.value]))
+  if (body.category === 'numismatica') {
+    const parts = [
+      map.get('denomination'),
+      map.get('ruler'),
+      map.get('year_range_text') ?? map.get('year_signed'),
+      map.get('material'),
+      map.get('mint'),
+    ].filter((value): value is string => Boolean(value?.trim()))
+    return `${Array.from(new Set(parts)).join(' ')} precio venta subasta España`.trim()
+  }
+
+  const brand = map.get('brandOrAuthor')?.trim() ?? ''
+  let name = map.get('name')?.trim() ?? ''
+  if (brand && name.toLocaleLowerCase('es').includes(brand.toLocaleLowerCase('es'))) {
+    name = name.replace(new RegExp(brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').replace(/\s+/g, ' ').trim()
+  }
+  const year = map.get('year_signed')?.trim() ?? ''
+  const identity = [brand, name, year].filter((value) => value?.trim()).join(' ')
+    || body.details?.trim()
+    || ''
+  return `${identity} segunda mano precio España`.replace(/\s+/g, ' ').trim()
+}
+
+const MARKETPLACE_HINTS = [
+  'segunda mano', 'usado', 'usada', 'ocasion', 'ocasión', 'pre-owned', 'preowned',
+  'vintage', 'subasta', 'auction', 'vendido', 'sold', 'wallapop', 'chrono24',
+  'todocoleccion', 'catawiki', 'ebay', 'milanuncios', 'coches.net', 'autoscout24',
+  'idealista', 'numista', 'foronum', 'coleccion', 'tasacion', 'tasación',
+]
+
+function isMarketplaceResult(result: WebResult): boolean {
+  const haystack = `${result.title} ${result.snippet} ${result.link}`.toLocaleLowerCase('es')
+  return MARKETPLACE_HINTS.some((hint) => haystack.includes(hint))
+}
+
+/**
+ * Valoración determinista a partir de los importes que aparecen en los
+ * resultados de búsqueda. Evita una segunda llamada a Gemini y usa de verdad
+ * las APIs de búsqueda: el modelo solo identifica la pieza.
+ */
+function extractMarketValue(results: WebResult[], query: string) {
+  if (!results.length) return null
+  const marketplace = results.filter(isMarketplaceResult)
+  const candidateResults = marketplace.length >= 3 ? marketplace : results
+  const prices = new Set<number>()
+  for (const result of candidateResults) {
+    const text = `${result.title} ${result.snippet}`
+    for (const match of text.matchAll(/(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:€|eur(?:os?)?)/gi)) {
+      const price = parsePrice(match[1])
+      if (price >= 1 && price <= 10_000_000) prices.add(Math.round(price * 100) / 100)
+    }
+  }
+  let values = Array.from(prices).sort((a, b) => a - b)
+  if (!values.length) return null
+
+  // Recorta anuncios nuevos o atípicos que se cuelan en la búsqueda de usados.
+  const median = percentile(values, 0.5)
+  const filtered = values.filter((value) => value >= median / 3 && value <= median * 3)
+  if (filtered.length >= 3) values = filtered
+
+  const low = percentile(values, 0.25)
+  const high = percentile(values, 0.75)
+  const amount = percentile(values, 0.5)
+  const sampleSize = values.length
+  const confidence = sampleSize >= 5 && high <= low * 2.5
+    ? 'alta'
+    : sampleSize >= 3
+      ? 'media'
+      : 'baja'
+
+  return {
+    amount,
+    currency: 'EUR',
+    low: Math.min(low, high),
+    high: Math.max(low, high),
+    sampleSize,
+    confidence,
+    sourceSummary: `Precios extraídos de ${candidateResults.length} resultados de búsqueda web`,
+    notes: 'Rango orientativo calculado con los importes publicados en los resultados. No es una tasación profesional.',
+    sources: dedupeSources(candidateResults.map((result) => ({ title: result.title, url: result.link }))).slice(0, 8),
+    date: new Date().toISOString().slice(0, 10),
+    searchQueries: [query],
+  }
+}
+
+function parsePrice(raw: string): number {
+  let text = raw.trim()
+  const lastComma = text.lastIndexOf(',')
+  const lastDot = text.lastIndexOf('.')
+  if (lastComma > -1 && lastDot > -1) {
+    if (lastComma > lastDot) text = text.replace(/\./g, '').replace(',', '.')
+    else text = text.replace(/,/g, '')
+  } else if (lastComma > -1) {
+    const decimals = text.length - lastComma - 1
+    text = decimals === 3 ? text.replace(/,/g, '') : text.replace(',', '.')
+  } else if (lastDot > -1) {
+    const decimals = text.length - lastDot - 1
+    if (decimals === 3) text = text.replace(/\./g, '')
+  }
+  const parsed = Number(text)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function percentile(values: number[], fraction: number): number {
+  if (values.length === 1) return values[0]
+  const position = (values.length - 1) * fraction
+  const lower = Math.floor(position)
+  const upper = Math.ceil(position)
+  if (lower === upper) return values[lower]
+  return values[lower] + (values[upper] - values[lower]) * (position - lower)
 }
 
 function normalizeImages(images: AiImage[] | undefined, limit: number): AiImage[] {

@@ -1,9 +1,8 @@
 import { auth } from '@/lib/firebase'
 import { getPrivateStorageBlob, isStoragePath } from '@/lib/storageFiles'
 import type {
-  AiAnalyzeResponse,
+  AiAssistResponse,
   AiImageInput,
-  AiValueResponse,
 } from './types'
 
 const OFFICIAL_ORIGIN = 'https://axgaldo.github.io'
@@ -26,29 +25,19 @@ export function isAiEnabled(): boolean {
   return Boolean(AI_WORKER_URL)
 }
 
-export async function analyzeAsset(input: {
+export async function assistAsset(input: {
   category: string
   numismaticaType: 'moneda' | 'medalla'
   photos: string[]
-}): Promise<AiAnalyzeResponse> {
-  return post<AiAnalyzeResponse>('/analyze', {
+  details: string
+  estimateValue: boolean
+}): Promise<AiAssistResponse> {
+  return post<AiAssistResponse>('/assist', {
     category: input.category,
     numismaticaType: input.numismaticaType,
     images: await photosToAiImages(input.photos, 3),
-  })
-}
-
-export async function estimateAssetValue(input: {
-  category: string
-  name: string
-  details: string
-  photos: string[]
-}): Promise<AiValueResponse> {
-  return post<AiValueResponse>('/value', {
-    category: input.category,
-    name: input.name,
     details: input.details,
-    images: await photosToAiImages(input.photos, 2),
+    estimateValue: input.estimateValue,
   })
 }
 

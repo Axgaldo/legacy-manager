@@ -54,6 +54,7 @@ interface NumismaticaFieldsProps {
   suggestions?: Record<string, string[]>
   namePreview?: string
   onAutoFill?: () => void
+  aiFields?: Set<string>
 }
 
 interface SuggestionFieldProps {
@@ -68,6 +69,7 @@ interface SuggestionFieldProps {
   step?: string
   extraOptions?: string[]
   noSuggestions?: boolean
+  aiFields?: Set<string>
 }
 
 function SuggestionField({
@@ -82,9 +84,11 @@ function SuggestionField({
   step,
   extraOptions = [],
   noSuggestions = false,
+  aiFields,
 }: SuggestionFieldProps) {
   const inputId = `numismatica-${field}`
   const listId = `${inputId}-options`
+  const ai = aiFields?.has(field) ?? false
   const options = Array.from(new Set([
     ...(suggestions?.[field] ?? []),
     ...(NUMISMATICA_DEFAULTS[field] ?? []),
@@ -95,7 +99,7 @@ function SuggestionField({
 
   return (
     <div>
-      <label htmlFor={inputId} className={labelClass}>{label}</label>
+      <label htmlFor={inputId} className={labelClass}>{label}{ai && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
       <input
         id={inputId}
         type={type}
@@ -103,7 +107,7 @@ function SuggestionField({
         list={type === 'text' && !noSuggestions ? listId : undefined}
         value={values[field] ?? ''}
         onChange={(event) => onChange(field, event.target.value)}
-        className={inputClass}
+        className={`${inputClass}${ai ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`}
         placeholder={placeholder}
       />
       {type === 'text' && !noSuggestions && (
@@ -180,17 +184,19 @@ interface ConservationFieldProps {
   values: Record<string, string>
   onChange: (field: string, value: string) => void
   options: string[]
+  aiFields?: Set<string>
 }
 
-function ConservationField({ values, onChange, options }: ConservationFieldProps) {
+function ConservationField({ values, onChange, options, aiFields }: ConservationFieldProps) {
+  const ai = aiFields?.has('conservationState') ?? false
   return (
     <div>
-      <label htmlFor="numismatica-conservation" className={labelClass}>Estado de conservación</label>
+      <label htmlFor="numismatica-conservation" className={labelClass}>Estado de conservación{ai && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
       <select
         id="numismatica-conservation"
         value={values.conservationState ?? ''}
         onChange={(event) => onChange('conservationState', event.target.value)}
-        className={selectClass}
+        className={`${selectClass}${ai ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`}
       >
         <option value="">Sin especificar</option>
         {options.map((option) => <option key={option} value={option}>{option}</option>)}
@@ -200,8 +206,9 @@ function ConservationField({ values, onChange, options }: ConservationFieldProps
   )
 }
 
-function NameField({ field, values, onChange, namePreview }: Pick<NumismaticaFieldsProps, 'values' | 'onChange' | 'namePreview'> & { field: string }) {
+function NameField({ field, values, onChange, namePreview, aiFields }: Pick<NumismaticaFieldsProps, 'values' | 'onChange' | 'namePreview'> & { field: string; aiFields?: Set<string> }) {
   const inputId = `numismatica-name-${field}`
+  const ai = aiFields?.has(field) ?? false
   return (
     <section className="space-y-3 border-t border-slate-800 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -217,13 +224,13 @@ function NameField({ field, values, onChange, namePreview }: Pick<NumismaticaFie
         )}
       </div>
       <div>
-        <label htmlFor={inputId} className={labelClass}>Nombre visible (opcional)</label>
+        <label htmlFor={inputId} className={labelClass}>Nombre visible (opcional){ai && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
         <input
           id={inputId}
           value={values[field] ?? ''}
           onChange={(event) => onChange(field, event.target.value)}
           placeholder={namePreview?.trim() || 'Se genera automáticamente'}
-          className={inputClass}
+          className={`${inputClass}${ai ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`}
         />
         <p className="mt-1 text-[11px] text-slate-500">Se rellena solo a partir de los datos de la ficha. Escríbelo aquí solo si quieres un nombre distinto.</p>
       </div>
@@ -231,8 +238,11 @@ function NameField({ field, values, onChange, namePreview }: Pick<NumismaticaFie
   )
 }
 
-function YearFields({ values, onChange, onAutoFill }: Pick<NumismaticaFieldsProps, 'values' | 'onChange' | 'onAutoFill'>) {
+function YearFields({ values, onChange, onAutoFill, aiFields }: Pick<NumismaticaFieldsProps, 'values' | 'onChange' | 'onAutoFill'> & { aiFields?: Set<string> }) {
   const mode = values.year_mode === 'range' ? 'range' : 'single'
+  const aiSingle = aiFields?.has('year_value') ?? false
+  const aiStart = aiFields?.has('range_start') ?? false
+  const aiEnd = aiFields?.has('range_end') ?? false
 
   return (
     <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
@@ -268,7 +278,7 @@ function YearFields({ values, onChange, onAutoFill }: Pick<NumismaticaFieldsProp
             value={values.year_value ?? ''}
             onChange={(event) => onChange('year_value', event.target.value)}
             placeholder="Ej: 1780"
-            className={yearInputClass}
+            className={`${yearInputClass}${aiSingle ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`}
             aria-label="Año concreto"
           />
           <select
@@ -293,7 +303,7 @@ function YearFields({ values, onChange, onAutoFill }: Pick<NumismaticaFieldsProp
                 value={values.range_start ?? ''}
                 onChange={(event) => onChange('range_start', event.target.value)}
                 placeholder="Ej: 117"
-                className={yearInputClass}
+                className={`${yearInputClass}${aiStart ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`}
                 aria-label="Año inicial"
               />
               <select
@@ -317,7 +327,7 @@ function YearFields({ values, onChange, onAutoFill }: Pick<NumismaticaFieldsProp
                 value={values.range_end ?? ''}
                 onChange={(event) => onChange('range_end', event.target.value)}
                 placeholder="Ej: 138"
-                className={yearInputClass}
+                className={`${yearInputClass}${aiEnd ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`}
                 aria-label="Año final"
               />
               <select
@@ -353,7 +363,7 @@ function YearFields({ values, onChange, onAutoFill }: Pick<NumismaticaFieldsProp
   )
 }
 
-export function NumismaticaFields({ values, onChange, suggestions, namePreview, onAutoFill }: NumismaticaFieldsProps) {
+export function NumismaticaFields({ values, onChange, suggestions, namePreview, onAutoFill, aiFields }: NumismaticaFieldsProps) {
   const isMedal = values.numismatica_type === 'medalla'
   const conservationOptions = orderConservationStates([
     ...(suggestions?.conservationState ?? []),
@@ -405,14 +415,14 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
           <section className="space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Datos de la medalla</h4>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <SuggestionField field="medal_motive" label="Motivo *" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Coronación de Alfonso XIII…" />
-              <SuggestionField field="medal_year" label="Año" type="number" values={values} onChange={onChange} placeholder="Ej: 1898" />
-              <SuggestionField field="material" label="Material" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: bronce, plata…" />
-              <SuggestionField field="medal_size_mm" label="Tamaño (texto libre)" values={values} onChange={onChange} placeholder="Ej: 60, 50x30, varios…" hint="Admite milímetros, formas rectangulares o «varios tamaños»." />
+              <SuggestionField aiFields={aiFields} field="medal_motive" label="Motivo *" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Coronación de Alfonso XIII…" />
+              <SuggestionField aiFields={aiFields} field="medal_year" label="Año" type="number" values={values} onChange={onChange} placeholder="Ej: 1898" />
+              <SuggestionField aiFields={aiFields} field="material" label="Material" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: bronce, plata…" />
+              <SuggestionField aiFields={aiFields} field="medal_size_mm" label="Tamaño (texto libre)" values={values} onChange={onChange} placeholder="Ej: 60, 50x30, varios…" hint="Admite milímetros, formas rectangulares o «varios tamaños»." />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <ConservationField values={values} onChange={onChange} options={conservationOptions} />
-              <SuggestionField field="country" label="País" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Reino Unido, Francia…" />
+              <ConservationField values={values} onChange={onChange} options={conservationOptions} aiFields={aiFields} />
+              <SuggestionField aiFields={aiFields} field="country" label="País" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Reino Unido, Francia…" />
               <p className="self-end text-[11px] text-slate-500 sm:col-span-2 lg:col-span-2">El número de inventario, el código de catálogo y el peso están en «Detalles avanzados».</p>
             </div>
           </section>
@@ -421,12 +431,12 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Anverso y reverso</h4>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Anverso</label>
-                <textarea rows={3} value={values.obverse_info ?? ''} onChange={(event) => onChange('obverse_info', event.target.value)} className={inputClass} placeholder="Descripción del anverso…" />
+                <label className={labelClass}>Anverso{aiFields?.has('obverse_info') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                <textarea rows={3} value={values.obverse_info ?? ''} onChange={(event) => onChange('obverse_info', event.target.value)} className={`${inputClass}${aiFields?.has('obverse_info') ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`} placeholder="Descripción del anverso…" />
               </div>
               <div>
-                <label className={labelClass}>Reverso</label>
-                <textarea rows={3} value={values.reverse_info ?? ''} onChange={(event) => onChange('reverse_info', event.target.value)} className={inputClass} placeholder="Descripción del reverso…" />
+                <label className={labelClass}>Reverso{aiFields?.has('reverse_info') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                <textarea rows={3} value={values.reverse_info ?? ''} onChange={(event) => onChange('reverse_info', event.target.value)} className={`${inputClass}${aiFields?.has('reverse_info') ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`} placeholder="Descripción del reverso…" />
               </div>
             </div>
           </section>
@@ -434,9 +444,9 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
           <details className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
             <summary className="cursor-pointer text-sm font-semibold text-slate-200">Detalles avanzados (opcional)</summary>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <SuggestionField field="inventory_number" label="Nº de inventario" values={values} onChange={onChange} noSuggestions placeholder="Ej: 78" hint="Número local del álbum, estuche o cajón." />
-              <SuggestionField field="catalog_reference" label="Código de catálogo" values={values} onChange={onChange} noSuggestions placeholder="Ej: CS-5, AB-442…" />
-              <SuggestionField field="weight_grams" label="Peso" values={values} onChange={onChange} noSuggestions placeholder="Ej: 53 g" />
+              <SuggestionField aiFields={aiFields} field="inventory_number" label="Nº de inventario" values={values} onChange={onChange} noSuggestions placeholder="Ej: 78" hint="Número local del álbum, estuche o cajón." />
+              <SuggestionField aiFields={aiFields} field="catalog_reference" label="Código de catálogo" values={values} onChange={onChange} noSuggestions placeholder="Ej: CS-5, AB-442…" />
+              <SuggestionField aiFields={aiFields} field="weight_grams" label="Peso" values={values} onChange={onChange} noSuggestions placeholder="Ej: 53 g" />
             </div>
           </details>
 
@@ -444,39 +454,39 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Adquisición y ubicación</h4>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <MoneyField amountField="purchase_price_original" currencyField="purchase_currency" label="Precio de compra (importe original)" values={values} onChange={onChange} placeholder="Ej: 3.500" />
-              <SuggestionField field="purchase_price" label="Precio de compra en € (editable)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" hint="Se calcula con el importe y la moneda de la izquierda." />
-              <SuggestionField field="acquisition_operation" label="Operación de adquisición" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: compra, herencia, regalo…" extraOptions={[...ACQUISITION_OPERATIONS]} />
+              <SuggestionField aiFields={aiFields} field="purchase_price" label="Precio de compra en € (editable)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" hint="Se calcula con el importe y la moneda de la izquierda." />
+              <SuggestionField aiFields={aiFields} field="acquisition_operation" label="Operación de adquisición" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: compra, herencia, regalo…" extraOptions={[...ACQUISITION_OPERATIONS]} />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <SuggestionField field="acquisition_source" label="Proveedor o procedencia" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Madrid Cayón 3/82" />
-              <SuggestionField field="purchase_year" label="Año de compra" type="number" values={values} onChange={onChange} placeholder="Ej: 1982" />
-              <SuggestionField field="medal_location" label="Ubicación" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: mueble del despacho, cajón 2…" />
+              <SuggestionField aiFields={aiFields} field="acquisition_source" label="Proveedor o procedencia" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Madrid Cayón 3/82" />
+              <SuggestionField aiFields={aiFields} field="purchase_year" label="Año de compra" type="number" values={values} onChange={onChange} placeholder="Ej: 1982" />
+              <SuggestionField aiFields={aiFields} field="medal_location" label="Ubicación" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: mueble del despacho, cajón 2…" />
             </div>
           </section>
 
-          <NameField field="medal_name_override" values={values} onChange={onChange} namePreview={namePreview} />
+          <NameField field="medal_name_override" values={values} onChange={onChange} namePreview={namePreview} aiFields={aiFields} />
         </>
       ) : (
         <>
-          <YearFields values={values} onChange={onChange} onAutoFill={onAutoFill} />
+          <YearFields values={values} onChange={onChange} onAutoFill={onAutoFill} aiFields={aiFields} />
 
           <section className="space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Identificación</h4>
             <p className="text-[11px] text-slate-500">El gobernante, el imperio y la época se rellenan con la fecha; puedes corregirlos cuando quieras.</p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <SuggestionField field="denomination" label="Denominación *" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: denario, 8 reales, peseta…" />
-              <SuggestionField field="ruler" label="Gobernante" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Adriano, Carlos IV…" extraOptions={RULER_NAMES} />
-              <SuggestionField field="empire_reign" label="Imperio o reinado" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Imperio Romano" extraOptions={EMPIRE_NAMES} />
-              <SuggestionField field="era" label="Época" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Romana" />
+              <SuggestionField aiFields={aiFields} field="denomination" label="Denominación *" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: denario, 8 reales, peseta…" />
+              <SuggestionField aiFields={aiFields} field="ruler" label="Gobernante" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Adriano, Carlos IV…" extraOptions={RULER_NAMES} />
+              <SuggestionField aiFields={aiFields} field="empire_reign" label="Imperio o reinado" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Imperio Romano" extraOptions={EMPIRE_NAMES} />
+              <SuggestionField aiFields={aiFields} field="era" label="Época" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Romana" />
             </div>
           </section>
 
           <section className="space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Material, conservación y origen</h4>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <SuggestionField field="material" label="Material" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: oro, plata, bronce…" />
-              <ConservationField values={values} onChange={onChange} options={conservationOptions} />
-              <SuggestionField field="country" label="País" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: España, Reino Unido…" hint="País o territorio de emisión; no es la ceca." />
+              <SuggestionField aiFields={aiFields} field="material" label="Material" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: oro, plata, bronce…" />
+              <ConservationField values={values} onChange={onChange} options={conservationOptions} aiFields={aiFields} />
+              <SuggestionField aiFields={aiFields} field="country" label="País" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: España, Reino Unido…" hint="País o territorio de emisión; no es la ceca." />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <SuggestionField
@@ -500,7 +510,7 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
             </div>
           </section>
 
-          <NameField field="name_override" values={values} onChange={onChange} namePreview={namePreview} />
+          <NameField field="name_override" values={values} onChange={onChange} namePreview={namePreview} aiFields={aiFields} />
 
           <details className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
             <summary className="cursor-pointer text-sm font-semibold text-slate-200">Detalles avanzados (opcional)</summary>
@@ -510,12 +520,12 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Anverso y reverso</h4>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>Información del anverso</label>
-                    <textarea rows={3} value={values.obverse_info ?? ''} onChange={(event) => onChange('obverse_info', event.target.value)} className={inputClass} placeholder="Descripción del anverso…" />
+                    <label className={labelClass}>Información del anverso{aiFields?.has('obverse_info') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                    <textarea rows={3} value={values.obverse_info ?? ''} onChange={(event) => onChange('obverse_info', event.target.value)} className={`${inputClass}${aiFields?.has('obverse_info') ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`} placeholder="Descripción del anverso…" />
                   </div>
                   <div>
-                    <label className={labelClass}>Información del reverso</label>
-                    <textarea rows={3} value={values.reverse_info ?? ''} onChange={(event) => onChange('reverse_info', event.target.value)} className={inputClass} placeholder="Descripción del reverso…" />
+                    <label className={labelClass}>Información del reverso{aiFields?.has('reverse_info') && <span title="Rellenado por IA" className="ml-1 text-amber-300">✨</span>}</label>
+                    <textarea rows={3} value={values.reverse_info ?? ''} onChange={(event) => onChange('reverse_info', event.target.value)} className={`${inputClass}${aiFields?.has('reverse_info') ? ' border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10' : ''}`} placeholder="Descripción del reverso…" />
                   </div>
                 </div>
               </section>
@@ -524,30 +534,30 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Datos específicos</h4>
                 <p className="text-[11px] text-slate-500">Datos que no aparecen en todas las piezas; por eso no están arriba con los más frecuentes.</p>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <SuggestionField field="inventory_number" label="Nº de inventario" values={values} onChange={onChange} noSuggestions placeholder="Ej: 78" hint="Número local del álbum, estuche o bandeja." />
-                  <SuggestionField field="catalog_reference" label="Código de catálogo" values={values} onChange={onChange} noSuggestions placeholder="Ej: CS-5, CC-154, AB-442…" />
-                  <SuggestionField field="weight_grams" label="Peso" values={values} onChange={onChange} noSuggestions placeholder="Ej: 3,5 g" />
-                  <SuggestionField field="diameter_mm" label="Diámetro" values={values} onChange={onChange} noSuggestions placeholder="Ej: 27 mm" />
+                  <SuggestionField aiFields={aiFields} field="inventory_number" label="Nº de inventario" values={values} onChange={onChange} noSuggestions placeholder="Ej: 78" hint="Número local del álbum, estuche o bandeja." />
+                  <SuggestionField aiFields={aiFields} field="catalog_reference" label="Código de catálogo" values={values} onChange={onChange} noSuggestions placeholder="Ej: CS-5, CC-154, AB-442…" />
+                  <SuggestionField aiFields={aiFields} field="weight_grams" label="Peso" values={values} onChange={onChange} noSuggestions placeholder="Ej: 3,5 g" />
+                  <SuggestionField aiFields={aiFields} field="diameter_mm" label="Diámetro" values={values} onChange={onChange} noSuggestions placeholder="Ej: 27 mm" />
                 </div>
               </section>
 
               <section className="space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Valoración y referencias</h4>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <SuggestionField field="value" label="Valor nominal (€)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" />
-                  <SuggestionField field="market_value" label="Valor de mercado (€)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" hint="Rangos: usa el punto medio y deja el rango literal en notas." />
-                  <SuggestionField field="value_source" label="Fuente de la valoración" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Calicó 2019, eBay…" />
-                  <SuggestionField field="purchase_price" label="Precio de compra en € (editable)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" />
+                  <SuggestionField aiFields={aiFields} field="value" label="Valor nominal (€)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" />
+                  <SuggestionField aiFields={aiFields} field="market_value" label="Valor de mercado (€)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" hint="Rangos: usa el punto medio y deja el rango literal en notas." />
+                  <SuggestionField aiFields={aiFields} field="value_source" label="Fuente de la valoración" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Calicó 2019, eBay…" />
+                  <SuggestionField aiFields={aiFields} field="purchase_price" label="Precio de compra en € (editable)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" />
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <MoneyField amountField="purchase_price_original" currencyField="purchase_currency" label="Precio de compra (importe original)" values={values} onChange={onChange} placeholder="Ej: 3.500" />
-                  <SuggestionField field="purchase_year" label="Año de compra" type="number" values={values} onChange={onChange} placeholder="Ej: 1982" />
-                  <SuggestionField field="acquisition_source" label="Proveedor o procedencia" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Madrid Cayón 3/82" />
-                  <SuggestionField field="acquisition_operation" label="Operación de adquisición" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: compra, herencia…" extraOptions={[...ACQUISITION_OPERATIONS]} />
+                  <SuggestionField aiFields={aiFields} field="purchase_year" label="Año de compra" type="number" values={values} onChange={onChange} placeholder="Ej: 1982" />
+                  <SuggestionField aiFields={aiFields} field="acquisition_source" label="Proveedor o procedencia" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Madrid Cayón 3/82" />
+                  <SuggestionField aiFields={aiFields} field="acquisition_operation" label="Operación de adquisición" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: compra, herencia…" extraOptions={[...ACQUISITION_OPERATIONS]} />
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <SuggestionField field="reference_book" label="Libro de referencia" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Cayón 2001, Calicó 2019…" />
-                  <SuggestionField field="reference_book_value" label="Valoración del libro en € (editable)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" />
+                  <SuggestionField aiFields={aiFields} field="reference_book" label="Libro de referencia" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Cayón 2001, Calicó 2019…" />
+                  <SuggestionField aiFields={aiFields} field="reference_book_value" label="Valoración del libro en € (editable)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" />
                   <MoneyField amountField="reference_book_value_original" currencyField="reference_book_currency" label="Valoración del libro (importe original)" values={values} onChange={onChange} placeholder="Ej: 10.000" hint="Si el catálogo está en pesetas, elige ESP." />
                 </div>
               </section>
@@ -555,9 +565,9 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
               <section className="space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Ubicación y registro</h4>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <SuggestionField field="case_location" label="Archivador / estuche" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Estuche A, Carpeta 3…" />
-                  <SuggestionField field="case_number" label="Número de posición" values={values} onChange={onChange} placeholder="Ej: #12" />
-                  <SuggestionField field="added_date" label="Fecha de registro" type="date" values={values} onChange={onChange} />
+                  <SuggestionField aiFields={aiFields} field="case_location" label="Archivador / estuche" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Estuche A, Carpeta 3…" />
+                  <SuggestionField aiFields={aiFields} field="case_number" label="Número de posición" values={values} onChange={onChange} placeholder="Ej: #12" />
+                  <SuggestionField aiFields={aiFields} field="added_date" label="Fecha de registro" type="date" values={values} onChange={onChange} />
                 </div>
               </section>
             </div>

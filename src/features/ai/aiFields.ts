@@ -17,6 +17,7 @@ export interface GenericAiState {
 export interface GenericAiResult {
   next: GenericAiState
   applied: string[]
+  suggestedTags: string[]
 }
 
 export interface NumismaticaAiResult {
@@ -95,19 +96,12 @@ export function applyGenericSuggestions(
   ]
     .map((tag) => tag?.trim())
     .filter((tag): tag is string => Boolean(tag))
-
-  let addedTag = false
-  tags.forEach((tag) => {
-    if (!next.tags.some((existing) => existing.toLocaleLowerCase('es') === tag.toLocaleLowerCase('es'))) {
-      next.tags.push(tag)
-      addedTag = true
-    }
-  })
-  if (addedTag) applied.push('tags')
+    .filter((tag, index, all) => all.findIndex((item) => item.toLocaleLowerCase('es') === tag.toLocaleLowerCase('es')) === index)
+    .filter((tag) => !next.tags.some((existing) => existing.toLocaleLowerCase('es') === tag.toLocaleLowerCase('es')))
 
   fill('notes', current.notes, (value) => { next.notes = value })
 
-  return { next, applied }
+  return { next, applied, suggestedTags: tags }
 }
 
 export function applyNumismaticaSuggestions(
@@ -152,7 +146,7 @@ export function applyNumismaticaSuggestions(
         next.year_mode = 'single'
         next.year_value = String(Math.abs(range.start!))
         next.year_era = range.start! < 0 ? 'bc' : 'ad'
-        applied.push('year')
+        applied.push('year_value')
       } else {
         next.year_mode = 'range'
         next.range_start = range.start !== undefined ? String(Math.abs(range.start)) : ''
@@ -160,7 +154,7 @@ export function applyNumismaticaSuggestions(
         next.range_start_era = range.start !== undefined && range.start < 0 ? 'bc' : 'ad'
         next.range_end_era = range.end !== undefined && range.end < 0 ? 'bc' : 'ad'
         next.range_legacy_text = rangeText ?? ''
-        applied.push('year_range')
+        applied.push('range_start', 'range_end')
       }
     } else {
       const signed = parseSignedYear(map.get('year_signed') ?? map.get('year'))
@@ -168,7 +162,7 @@ export function applyNumismaticaSuggestions(
         next.year_mode = 'single'
         next.year_value = String(Math.abs(signed))
         next.year_era = signed < 0 ? 'bc' : 'ad'
-        applied.push('year')
+        applied.push('year_value')
         if (next.numismatica_type === 'medalla' && !next.medal_year?.trim()) {
           next.medal_year = String(Math.abs(signed))
           applied.push('medal_year')

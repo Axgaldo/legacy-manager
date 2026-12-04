@@ -20,6 +20,15 @@ export interface AiAnalyzeResult {
   model?: string
 }
 
+export interface AiAssistResult extends AiAnalyzeResult {
+  value?: AiMarketValue | null
+}
+
+export interface AiAssistResponse {
+  result: AiAssistResult
+  usage: AiUsage
+}
+
 export interface AiMarketValue {
   amount: number
   currency: string

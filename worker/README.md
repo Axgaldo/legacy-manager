@@ -93,9 +93,10 @@ npx wrangler secret put BRAVE_SEARCH_API_KEY
 npx wrangler deploy
 ```
 
-El Worker elige automáticamente SerpAPI si existe su clave, luego Brave y luego
-Google CSE. También puedes forzar uno con la variable `SEARCH_PROVIDER`
-(`serpapi`, `brave` o `google-cse`).
+El Worker consulta **SerpAPI y Brave a la vez**, mezcla los resultados y elimina
+duplicados. Así usa lo mejor de cada API: Google suele dar mejores resultados de
+compraventa y Brave aporta cobertura adicional. Google CSE queda como último
+recurso si existe una clave antigua.
 
 Si no configuras ninguno, el autocompletado sigue funcionando, pero la
 valoración fallará con un aviso de cuota porque el grounding de Gemini no está

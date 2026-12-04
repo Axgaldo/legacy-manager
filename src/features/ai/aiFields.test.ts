@@ -48,10 +48,12 @@ describe('aiFields', () => {
     expect(result.next.name).toBe('Omega Seamaster')
     expect(result.next.brandOrAuthor).toBe('Ya escrito')
     expect(result.next.year).toBe('1968')
-    expect(result.next.tags).toEqual(['Acero', 'Vintage'])
+    expect(result.next.tags).toEqual(['Acero'])
     expect(result.next.notes).toBe('Reloj automático de buceo.')
+    expect(result.suggestedTags).toEqual(['Vintage'])
     expect(result.applied).toContain('name')
     expect(result.applied).not.toContain('brandOrAuthor')
+    expect(result.applied).not.toContain('tags')
   })
 
   it('rellena una moneda y detecta un rango de años', () => {
@@ -84,7 +86,8 @@ describe('aiFields', () => {
     expect(result.next.year_mode).toBe('range')
     expect(result.next.range_start).toBe('117')
     expect(result.next.range_end).toBe('138')
-    expect(result.applied).toContain('year_range')
+    expect(result.applied).toContain('range_start')
+    expect(result.applied).toContain('range_end')
   })
 
   it('no pisa campos ya rellenos y cambia a medalla si la IA lo detecta', () => {
