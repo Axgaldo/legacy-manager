@@ -4,6 +4,7 @@ import { createProperty, updateProperty } from './propertiesService'
 import { resolveOwnerName } from '@/utils/owners'
 import { useOwners } from '@/features/owners/OwnerProvider'
 import { ensureOwnerByName } from '@/features/owners/ownersService'
+import OwnerPicker from '@/features/owners/OwnerPicker'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 
 const SPANISH_PROVINCES = ['A Coruña', 'Álava', 'Albacete', 'Alicante', 'Almería', 'Asturias', 'Ávila', 'Badajoz', 'Barcelona', 'Bizkaia', 'Burgos', 'Cáceres', 'Cádiz', 'Cantabria', 'Castellón', 'Ciudad Real', 'Córdoba', 'Cuenca', 'Girona', 'Granada', 'Guadalajara', 'Gipuzkoa', 'Huelva', 'Huesca', 'Illes Balears', 'Jaén', 'La Rioja', 'Las Palmas', 'León', 'Lleida', 'Lugo', 'Madrid', 'Málaga', 'Murcia', 'Navarra', 'Ourense', 'Palencia', 'Pontevedra', 'Salamanca', 'Santa Cruz de Tenerife', 'Segovia', 'Sevilla', 'Soria', 'Tarragona', 'Teruel', 'Toledo', 'Valencia', 'Valladolid', 'Zamora', 'Zaragoza', 'Ceuta', 'Melilla']
@@ -197,16 +198,12 @@ export default function PropertyModal({
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
               Propietario / Titular
             </label>
-            <input
-              type="text"
-              list="property-owner-suggestions"
-              value={owner}
-              onChange={(event) => setOwner(event.target.value)}
-              placeholder={defaultOwner}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-500 focus:outline-none"
+            <OwnerPicker
+              owners={owners}
+              value={owner || defaultOwner}
+              defaultOwner={defaultOwner}
+              onChange={setOwner}
             />
-            <datalist id="property-owner-suggestions">{owners.map((item) => <option key={item} value={item} />)}</datalist>
-            <p className="mt-1 text-[11px] text-slate-500">Elige un propietario existente o escribe uno nuevo. Si lo dejas vacío se usará {defaultOwner}.</p>
           </div>
 
           {/* Nombre y Tipo */}

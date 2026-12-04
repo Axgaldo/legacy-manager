@@ -6,6 +6,7 @@ import { getHistoricalEraFromYear } from '@/utils/historicalEras'
 import { resolveOwnerName } from '@/utils/owners'
 import { useOwners } from '@/features/owners/OwnerProvider'
 import { ensureOwnerByName } from '@/features/owners/ownersService'
+import OwnerPicker from '@/features/owners/OwnerPicker'
 import PrivateStorageImage from '@/components/ui/PrivateStorageImage'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { NumismaticaFields } from './NumismaticaFields'
@@ -616,9 +617,12 @@ export default function AssetModal({
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400">Propietario</label>
-              <input list="asset-owner-suggestions" value={owner} onChange={(event) => setOwner(event.target.value)} placeholder={defaultOwner} className={inputClass} />
-              <datalist id="asset-owner-suggestions">{owners.map((item) => <option key={item} value={item} />)}</datalist>
-              <p className="mt-1 text-[11px] text-slate-500">Elige un propietario existente o escribe uno nuevo. Si lo dejas vacío se usará {defaultOwner}.</p>
+              <OwnerPicker
+                owners={owners}
+                value={owner || defaultOwner}
+                defaultOwner={defaultOwner}
+                onChange={setOwner}
+              />
             </div>
 
             {!isNumismatica && (
