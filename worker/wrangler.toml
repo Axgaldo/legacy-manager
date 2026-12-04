@@ -5,15 +5,13 @@ compatibility_date = "2026-12-01"
 # El modelo debe ser uno disponible en tu tier de Gemini.
 # gemini-2.5-flash permite visión y, en muchos proyectos, búsqueda web gratuita.
 [vars]
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 ALLOWED_ORIGINS = "https://axgaldo.github.io,http://localhost:5173,http://127.0.0.1:5173"
 DAILY_ANALYZE_LIMIT = "30"
 DAILY_VALUE_LIMIT = "10"
 MONTHLY_LIMIT = "200"
 
-# Medidor de uso (recomendado). Crea el namespace con:
-#   npx wrangler kv namespace create AI_USAGE
-# y pega aquí el id que devuelve, descomentando estas líneas.
-# [[kv_namespaces]]
-# binding = "AI_USAGE"
-# id = "PEGA_AQUI_EL_ID"
+# Medidor de uso. Namespace ya creado para este Worker.
+[[kv_namespaces]]
+binding = "AI_USAGE"
+id = "fbd00bab0b314bf98a27978b32eb7c60"

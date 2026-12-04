@@ -25,6 +25,9 @@ interface Env {
   MONTHLY_LIMIT?: string
   GOOGLE_CSE_KEY?: string
   GOOGLE_CSE_CX?: string
+  BRAVE_SEARCH_API_KEY?: string
+  SERPAPI_KEY?: string
+  SEARCH_PROVIDER?: 'brave' | 'serpapi' | 'google-cse'
   AI_USAGE?: KVNamespace
 }
 
@@ -196,6 +199,10 @@ export default {
         return json({ result, usage }, 200, cors)
       }
 
+      if (url.pathname === '/models') {
+        return json({ models: await listModels(env) }, 200, cors)
+      }
+
       return json({ error: 'Ruta no encontrada.' }, 404, cors)
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 500
@@ -261,7 +268,7 @@ async function estimateValue(env: Env, body: ValueBody) {
   }
 
   const query = buildSearchQuery(body)
-  const searchResults = await googleSearch(query, env)
+  const searchResults = await webSearch(query, env)
   const sources = searchResults.map((item) => ({ title: item.title, url: item.link }))
   const searchContext = searchResults.length
     ? `Resultados de búsqueda web:\n${searchResults.map((item, index) => (
@@ -285,25 +292,37 @@ async function estimateValue(env: Env, body: ValueBody) {
   // Si tenemos resultados de Google CSE no hace falta activar grounding.
   // Si no, intentamos la búsqueda integrada de Gemini.
   const useGrounding = searchResults.length === 0
-  const data = await callGemini(env, {
-    contents: [{
-      role: 'user',
-      parts: [
-        { text: prompt },
-        ...images.map((image) => ({ inlineData: { mimeType: image.mimeType, data: image.data } })),
-      ],
-    }],
-    tools: useGrounding ? [{ googleSearch: {} }] : undefined,
-    generationConfig: {
-      temperature: 0.2,
-      // El esquema JSON puede no combinarse con grounding en algunos modelos.
-      // Con CSE sí lo usamos; con grounding pedimos JSON en el prompt.
-      ...(!useGrounding ? {
-        responseMimeType: 'application/json',
-        responseSchema: VALUE_SCHEMA,
-      } : {}),
-    },
-  })
+  let data: GeminiResponse
+  try {
+    data = await callGemini(env, {
+      contents: [{
+        role: 'user',
+        parts: [
+          { text: prompt },
+          ...images.map((image) => ({ inlineData: { mimeType: image.mimeType, data: image.data } })),
+        ],
+      }],
+      tools: useGrounding ? [{ googleSearch: {} }] : undefined,
+      generationConfig: {
+        temperature: 0.2,
+        // El esquema JSON puede no combinarse con grounding en algunos modelos.
+        // Con CSE sí lo usamos; con grounding pedimos JSON en el prompt.
+        ...(!useGrounding ? {
+          responseMimeType: 'application/json',
+          responseSchema: VALUE_SCHEMA,
+        } : {}),
+      },
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message.toLowerCase() : ''
+    if (useGrounding && (message.includes('quota') || message.includes('not available'))) {
+      throw new HttpError(
+        502,
+        'La búsqueda web integrada de Gemini no está disponible en tu tier gratuito. Configura SERPAPI_KEY o BRAVE_SEARCH_API_KEY en el Worker para poder valorar con búsqueda web.',
+      )
+    }
+    throw error
+  }
 
   const parsed = parseJsonResponse<{
     amount?: number
@@ -343,6 +362,28 @@ async function estimateValue(env: Env, body: ValueBody) {
   }
 }
 
+async function listModels(env: Env): Promise<Array<{ name: string; displayName?: string; methods?: string[] }>> {
+  if (!env.GEMINI_API_KEY) throw new HttpError(500, 'Falta GEMINI_API_KEY en el Worker.')
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+  )
+  if (!response.ok) throw new HttpError(502, 'No se pudo listar los modelos de Gemini.')
+  const data = await response.json() as {
+    models?: Array<{
+      name?: string
+      displayName?: string
+      supportedGenerationMethods?: string[]
+    }>
+  }
+  return (data.models ?? [])
+    .map((model) => ({
+      name: String(model.name ?? '').replace(/^models\//, ''),
+      displayName: model.displayName,
+      methods: model.supportedGenerationMethods,
+    }))
+    .filter((model) => model.name && (model.methods ?? []).includes('generateContent'))
+}
+
 async function callGemini(env: Env, payload: Record<string, unknown>): Promise<GeminiResponse> {
   if (!env.GEMINI_API_KEY) throw new HttpError(500, 'Falta GEMINI_API_KEY en el Worker.')
   const model = env.GEMINI_MODEL || 'gemini-2.5-flash'
@@ -357,6 +398,9 @@ async function callGemini(env: Env, payload: Record<string, unknown>): Promise<G
   const data = await response.json() as GeminiResponse
   if (!response.ok) {
     const detail = data.error?.message ? `: ${data.error.message}` : ''
+    if (/high demand/i.test(detail)) {
+      throw new HttpError(503, 'Gemini está saturado o has hecho varias llamadas seguidas. Espera un minuto y vuelve a intentarlo.')
+    }
     throw new HttpError(502, `Gemini no pudo completar la petición${detail}`)
   }
   return data
@@ -383,8 +427,85 @@ function extractGroundingSources(data: GeminiResponse): Array<{ title: string; u
     .filter((source) => source.url)
 }
 
-async function googleSearch(query: string, env: Env) {
-  if (!query || !env.GOOGLE_CSE_KEY || !env.GOOGLE_CSE_CX) return []
+interface WebResult {
+  title: string
+  link: string
+  snippet: string
+}
+
+async function webSearch(query: string, env: Env): Promise<WebResult[]> {
+  if (!query) return []
+  const forced = (env.SEARCH_PROVIDER ?? '').toLowerCase()
+  const providers: Array<() => Promise<WebResult[]>> = []
+
+  if (forced === 'brave') providers.push(() => braveSearch(query, env))
+  else if (forced === 'serpapi') providers.push(() => serpApiSearch(query, env))
+  else if (forced === 'google-cse') providers.push(() => googleCseSearch(query, env))
+  else {
+    if (env.SERPAPI_KEY) providers.push(() => serpApiSearch(query, env))
+    if (env.BRAVE_SEARCH_API_KEY) providers.push(() => braveSearch(query, env))
+    if (env.GOOGLE_CSE_KEY && env.GOOGLE_CSE_CX) providers.push(() => googleCseSearch(query, env))
+  }
+
+  // Si el primer proveedor falla o no devuelve resultados, probamos el siguiente.
+  for (const provider of providers) {
+    const results = await provider()
+    if (results.length) return results
+  }
+  return []
+}
+
+async function braveSearch(query: string, env: Env): Promise<WebResult[]> {
+  if (!env.BRAVE_SEARCH_API_KEY) return []
+  try {
+    const url = new URL('https://api.search.brave.com/res/v1/web/search')
+    url.searchParams.set('q', query)
+    url.searchParams.set('count', '8')
+    url.searchParams.set('country', 'ES')
+    url.searchParams.set('search_lang', 'es')
+    const response = await fetch(url.toString(), {
+      headers: {
+        Accept: 'application/json',
+        'X-Subscription-Token': env.BRAVE_SEARCH_API_KEY,
+      },
+    })
+    if (!response.ok) return []
+    const data = await response.json() as { web?: { results?: Array<{ title?: string; url?: string; description?: string }> } }
+    return (data.web?.results ?? []).map((item) => ({
+      title: String(item.title ?? ''),
+      link: String(item.url ?? ''),
+      snippet: String(item.description ?? ''),
+    })).filter((item) => item.link)
+  } catch {
+    return []
+  }
+}
+
+async function serpApiSearch(query: string, env: Env): Promise<WebResult[]> {
+  if (!env.SERPAPI_KEY) return []
+  try {
+    const url = new URL('https://serpapi.com/search.json')
+    url.searchParams.set('engine', 'google')
+    url.searchParams.set('q', query)
+    url.searchParams.set('hl', 'es')
+    url.searchParams.set('gl', 'es')
+    url.searchParams.set('num', '10')
+    url.searchParams.set('api_key', env.SERPAPI_KEY)
+    const response = await fetch(url.toString())
+    if (!response.ok) return []
+    const data = await response.json() as { organic_results?: Array<{ title?: string; link?: string; snippet?: string }> }
+    return (data.organic_results ?? []).map((item) => ({
+      title: String(item.title ?? ''),
+      link: String(item.link ?? ''),
+      snippet: String(item.snippet ?? ''),
+    })).filter((item) => item.link)
+  } catch {
+    return []
+  }
+}
+
+async function googleCseSearch(query: string, env: Env): Promise<WebResult[]> {
+  if (!env.GOOGLE_CSE_KEY || !env.GOOGLE_CSE_CX) return []
   try {
     const response = await fetch(
       `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(env.GOOGLE_CSE_KEY)}&cx=${encodeURIComponent(env.GOOGLE_CSE_CX)}&q=${encodeURIComponent(query)}&hl=es&gl=es&num=8`,

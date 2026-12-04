@@ -60,24 +60,46 @@ npx wrangler secret put FIREBASE_API_KEY
 Pega la misma Web API key de Firebase que usa la app
 (`VITE_FIREBASE_API_KEY`). Se usa solo para validar el token de sesión.
 
-### Búsqueda web opcional
+### Búsqueda web para la valoración
 
-El Worker intenta primero la búsqueda integrada de Gemini (Google Search
-grounding). Si tu tier gratuito no la permite, puedes configurar Google Custom
-Search:
+Google ha retirado la opción **«Search the entire web»** para los buscadores
+nuevos (desde enero de 2026), así que no merece la pena pelearse con Custom
+Search: solo permitiría buscar en una lista de dominios.
+
+El Worker admite dos proveedores de búsqueda web completa. Con cualquiera de
+ellos, **💶 Estimar valor de mercado** funciona sin depender del grounding de
+Gemini.
+
+**Opción recomendada: SerpAPI** (resultados de Google, 250 búsquedas gratis al
+mes)
+
+1. Crea una cuenta en <https://serpapi.com/>.
+2. Copia tu API key.
+3. Guarda el secreto y despliega:
 
 ```bash
-npx wrangler secret put GOOGLE_CSE_KEY
-npx wrangler secret put GOOGLE_CSE_CX
+npx wrangler secret put SERPAPI_KEY
+npx wrangler deploy
 ```
 
-- `GOOGLE_CSE_KEY`: API key de Google Cloud con Custom Search API activada.
-- `GOOGLE_CSE_CX`: ID del motor de búsqueda de
-  <https://programmablesearchengine.google.com/> (configúralo para buscar en
-  toda la web y en español).
+**Opción alternativa: Brave Search API** (crédito gratuito mensual, más volumen)
 
-Google Custom Search tiene 100 consultas gratuitas al día. Si no configuras
-estas claves, la valoración usará grounding de Gemini.
+1. Crea una cuenta en <https://brave.com/search/api/>.
+2. Copia la API key.
+3. Guarda el secreto y despliega:
+
+```bash
+npx wrangler secret put BRAVE_SEARCH_API_KEY
+npx wrangler deploy
+```
+
+El Worker elige automáticamente SerpAPI si existe su clave, luego Brave y luego
+Google CSE. También puedes forzar uno con la variable `SEARCH_PROVIDER`
+(`serpapi`, `brave` o `google-cse`).
+
+Si no configuras ninguno, el autocompletado sigue funcionando, pero la
+valoración fallará con un aviso de cuota porque el grounding de Gemini no está
+incluido en el tier gratuito.
 
 ## 5. Desplegar
 
@@ -105,13 +127,15 @@ Reinicia `npm run dev`.
 
 ### En GitHub Pages
 
-1. GitHub → Settings → Secrets and variables → Actions → New repository secret.
-2. Nombre: `VITE_AI_WORKER_URL`
-3. Valor: la URL del Worker.
-4. Haz push a `main` o lanza el workflow **Deploy to GitHub Pages**.
+La build oficial (`https://axgaldo.github.io/legacy-manager/`) usa por defecto
+`https://legacy-manager-ai.axgaldo.workers.dev`, así que no necesita secreto si
+ese es tu Worker. Si usas otro Worker o dominio, crea el secreto:
 
-El workflow ya pasa ese secreto al build. Si el secreto no existe, la app
-oculta los botones de IA y sigue funcionando igual.
+- Nombre: `VITE_AI_WORKER_URL`
+- Valor: la URL de tu Worker
+
+El workflow ya lo pasa al build. Después haz push a `main` o lanza el workflow
+**Deploy to GitHub Pages**.
 
 ## Configuración de límites
 
@@ -126,7 +150,8 @@ MONTHLY_LIMIT = "200"
 ```
 
 - `GEMINI_MODEL`: cámbialo si Google retira el modelo. Debe ser un modelo con
-  visión y, para valoración, con búsqueda web o con CSE configurado.
+  visión. La valoración usa además `SERPAPI_KEY`, `BRAVE_SEARCH_API_KEY` o
+  Google CSE.
 - `DAILY_*`: límite por usuario y día.
 - `MONTHLY_LIMIT`: límite mensual compartido por ambos botones.
 
@@ -169,7 +194,7 @@ Si ya hay un valor escrito, la estimación se muestra pero no se sobrescribe.
 | `429 Límite diario/mensual` | Se alcanzó el límite configurado en KV. |
 | `502 Gemini no pudo completar` | Modelo no disponible, cuota agotada o grounding no permitido. |
 | Error CORS | El origen no está en `ALLOWED_ORIGINS`. |
-| La valoración falla pero el autocompletado no | Configura `GOOGLE_CSE_KEY`/`GOOGLE_CSE_CX` o usa un tier con grounding. |
+| La valoración falla pero el autocompletado no | Configura `SERPAPI_KEY` o `BRAVE_SEARCH_API_KEY` (el grounding gratuito de Gemini no está incluido). |
 
 ## Actualizar el Worker
 

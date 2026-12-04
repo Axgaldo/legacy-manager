@@ -6,7 +6,21 @@ import type {
   AiValueResponse,
 } from './types'
 
-const AI_WORKER_URL = (import.meta.env.VITE_AI_WORKER_URL ?? '').trim().replace(/\/+$/, '')
+const OFFICIAL_ORIGIN = 'https://axgaldo.github.io'
+const OFFICIAL_WORKER_URL = 'https://legacy-manager-ai.axgaldo.workers.dev'
+
+function resolveAiWorkerUrl(): string {
+  const configured = (import.meta.env.VITE_AI_WORKER_URL ?? '').trim()
+  if (configured) return configured.replace(/\/+$/, '')
+  // La build oficial funciona sin depender de un secreto de GitHub. Otras
+  // instalaciones deben definir VITE_AI_WORKER_URL.
+  if (typeof window !== 'undefined' && window.location.origin === OFFICIAL_ORIGIN) {
+    return OFFICIAL_WORKER_URL
+  }
+  return ''
+}
+
+const AI_WORKER_URL = resolveAiWorkerUrl()
 
 export function isAiEnabled(): boolean {
   return Boolean(AI_WORKER_URL)
@@ -43,24 +57,39 @@ export async function photosToAiImages(photos: string[], limit: number): Promise
   const selected = photos.filter(Boolean).slice(0, limit)
   const result: AiImageInput[] = []
   for (const photo of selected) {
-    if (photo.startsWith('data:')) {
-      const [header, data] = photo.split(',', 2)
-      const mimeType = header.match(/^data:([^;]+)/)?.[1] ?? 'image/webp'
-      if (data) result.push({ mimeType, data })
-      continue
-    }
-    if (!isStoragePath(photo)) continue
     try {
-      const blob = await getPrivateStorageBlob(photo)
-      result.push({
-        mimeType: blob.type || 'image/webp',
-        data: await blobToBase64(blob),
-      })
+      const blob = photo.startsWith('data:')
+        ? await (await fetch(photo)).blob()
+        : isStoragePath(photo)
+          ? await getPrivateStorageBlob(photo)
+          : null
+      if (!blob) continue
+      result.push(await resizeForAi(blob))
     } catch (error) {
-      console.error('No se pudo leer una foto para la IA:', error)
+      console.error('No se pudo preparar una foto para la IA:', error)
     }
   }
   return result
+}
+
+/**
+ * Reduce la imagen antes de enviarla: menos píxeles = menos tokens, menos
+ * latencia y menos probabilidad de tocar los límites del tier gratuito.
+ */
+async function resizeForAi(blob: Blob, maxSize = 1024): Promise<AiImageInput> {
+  const bitmap = await createImageBitmap(blob)
+  const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('No se pudo preparar la imagen.')
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.78)
+  return {
+    mimeType: 'image/jpeg',
+    data: dataUrl.slice(dataUrl.indexOf(',') + 1),
+  }
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
@@ -93,14 +122,4 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   }
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const result = String(reader.result ?? '')
-      resolve(result.includes(',') ? result.slice(result.indexOf(',') + 1) : result)
-    }
-    reader.onerror = () => reject(new Error('No se pudo convertir la imagen.'))
-    reader.readAsDataURL(blob)
-  })
-}
+
