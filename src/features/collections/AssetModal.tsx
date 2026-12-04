@@ -7,6 +7,9 @@ import { resolveOwnerName } from '@/utils/owners'
 import { useOwners } from '@/features/owners/OwnerProvider'
 import { ensureOwnerByName } from '@/features/owners/ownersService'
 import OwnerPicker from '@/features/owners/OwnerPicker'
+import AiAssetAssistant from '@/features/ai/AiAssetAssistant'
+import { applyGenericSuggestions, applyNumismaticaSuggestions } from '@/features/ai/aiFields'
+import type { AiFieldSuggestion, AiMarketValue } from '@/features/ai/types'
 import PrivateStorageImage from '@/components/ui/PrivateStorageImage'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { NumismaticaFields } from './NumismaticaFields'
@@ -232,6 +235,7 @@ export default function AssetModal({
   const [tags, setTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState('')
   const [currentValue, setCurrentValue] = useState('')
+  const [valueSource, setValueSource] = useState('')
   const [acquisitionPrice, setAcquisitionPrice] = useState('')
   const [notes, setNotes] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
@@ -294,6 +298,7 @@ export default function AssetModal({
       setBrandOrAuthor('')
       setTags([])
       setCurrentValue('')
+      setValueSource('')
       setAcquisitionPrice('')
       setNotes('')
       setPhotos([])
@@ -316,6 +321,7 @@ export default function AssetModal({
     setBrandOrAuthor(assetToEdit.brandOrAuthor || '')
     setTags(Array.from(new Set([...(assetToEdit.tags ?? []), ...legacyTags])))
     setCurrentValue(toInputValue(assetToEdit.currentValue))
+    setValueSource(assetToEdit.value_source || '')
     setAcquisitionPrice(toInputValue(assetToEdit.acquisitionPrice))
     setNotes(assetToEdit.notes || '')
     setPhotos(assetToEdit.photos || [])
@@ -387,6 +393,72 @@ export default function AssetModal({
     }))
     setEraTouched(false)
     setRulerTouched(false)
+  }
+
+  const hasExistingValue = isNumismatica
+    ? Boolean(numismaticaData.market_value.trim())
+    : Boolean(currentValue.trim())
+
+  const buildAiDetails = () => {
+    if (isNumismatica) {
+      return [
+        numismaticaData.denomination,
+        numismaticaData.ruler,
+        numismaticaData.material,
+        numismaticaData.country,
+        numismaticaData.mint,
+        numismaticaData.era,
+        getYearLabelFromValues(numismaticaData),
+        numismaticaData.obverse_info,
+        numismaticaData.reverse_info,
+      ].filter(Boolean).join(' · ')
+    }
+    return [name, brandOrAuthor, year, placeOfOrigin, tags.join(', '), notes].filter(Boolean).join(' · ')
+  }
+
+  const applyAiFields = (fields: AiFieldSuggestion[]) => {
+    const suggestedNotes = fields.find((field) => field.field === 'notes' && field.confidence >= 0.55)?.value
+    if (isNumismatica) {
+      const result = applyNumismaticaSuggestions(fields, numismaticaData, isMedal ? 'medalla' : 'moneda')
+      setNumismaticaData(result.next)
+      if (result.next.numismatica_type !== numismaticaData.numismatica_type) {
+        setEraTouched(false)
+        setRulerTouched(false)
+      }
+      let applied = result.applied.length
+      if (suggestedNotes && !notes.trim()) {
+        setNotes(suggestedNotes)
+        applied++
+      }
+      return applied
+    }
+
+    const result = applyGenericSuggestions(fields, { name, brandOrAuthor, year, placeOfOrigin, tags, notes })
+    setName(result.next.name)
+    setBrandOrAuthor(result.next.brandOrAuthor)
+    setYear(result.next.year)
+    setPlaceOfOrigin(result.next.placeOfOrigin)
+    setTags(result.next.tags)
+    setNotes(result.next.notes)
+    return result.applied.length
+  }
+
+  const applyAiValue = (value: AiMarketValue) => {
+    const source = [
+      value.sourceSummary,
+      value.sources.length ? `${value.sources.length} fuente(s)` : '',
+      value.date,
+    ].filter(Boolean).join(' · ')
+    if (isNumismatica) {
+      setNumismaticaData((current) => ({
+        ...current,
+        market_value: String(Math.round(value.amount)),
+        value_source: source,
+      }))
+      return
+    }
+    setCurrentValue(String(Math.round(value.amount)))
+    setValueSource(source)
   }
 
   const openPhotoOptions = () => {
@@ -523,7 +595,7 @@ export default function AssetModal({
       medal_location: isMedalAsset ? num.medal_location.trim() : undefined,
       value: isMedalAsset ? undefined : isNumismatica ? nominalValue : assetToEdit?.value,
       market_value: isMedalAsset ? undefined : isNumismatica ? marketValue : assetToEdit?.market_value,
-      value_source: isMedalAsset ? undefined : isNumismatica ? num.value_source.trim() : (assetToEdit?.value_source ?? ''),
+      value_source: isMedalAsset ? undefined : isNumismatica ? num.value_source.trim() : valueSource,
       purchase_price: isNumismatica ? purchasePrice : assetToEdit?.purchase_price,
       purchase_price_original: isNumismatica ? parseNumber(num.purchase_price_original) : assetToEdit?.purchase_price_original,
       purchase_currency: isNumismatica ? (num.purchase_currency || 'EUR') : (assetToEdit?.purchase_currency ?? ''),
@@ -793,6 +865,16 @@ export default function AssetModal({
                 ))}
               </div>
             )}
+
+            <AiAssetAssistant
+              category={category}
+              numismaticaType={isMedal ? 'medalla' : 'moneda'}
+              photos={photos}
+              hasExistingValue={hasExistingValue}
+              buildDetails={buildAiDetails}
+              onApplyFields={applyAiFields}
+              onApplyValue={applyAiValue}
+            />
           </aside>
 
           <div className="lg:col-start-1 lg:row-start-2">

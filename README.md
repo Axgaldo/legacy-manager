@@ -22,6 +22,9 @@ La portada `/` resume todo el patrimonio: **avisos** de contratos que vencen y r
 - **Contratos y adendas**: PDF hasta 100 MiB por versión, en Firebase Cloud Storage; activar/deshactivar contratos sin perder el archivo. Los PDFs nunca se sobrescriben y se pueden borrar con la papelera (30 días).
 - **Evolución anual**: pestaña por inmueble con ingresos cobrados vs gastos de los últimos 5 ejercicios, neto y valor actual, además de un **PDF resumen** imprimible para el gestor.
 
+### 🤖 Asistente IA (opcional)
+En la ficha de un bien, **✨ Autocompletar con IA** analiza 1–3 fotos y rellena solo los campos vacíos; **💶 Estimar valor de mercado** busca comparables en la web y propone un rango con fuentes. Si ya hay un valor escrito, la estimación se muestra pero **no se sobrescribe**. Todo pasa por un Cloudflare Worker que mantiene la API key fuera del navegador y limita el uso diario/mensual. Se activa con `VITE_AI_WORKER_URL`; instrucciones en [`worker/README.md`](worker/README.md).
+
 ### 👥 Propietarios
 El índice `/propietarios` es un resumen ultra limpio: una tarjeta por titular con su nombre y el número de **inmuebles** y **bienes**, sin importes ni comparaciones. Al pulsar se abre su **ficha propia** (`/propietarios/:ownerId`) con gráficas de composición del patrimonio y flujo mensual, KPIs, y dos tarjetas grandes clicables de Inmuebles y Bienes que llevan a sus secciones **ya filtradas por ese propietario**. Los propietarios son **entidades propias** (`owners`): se pueden crear, renombrar y eliminar sin tocar sus inmuebles ni bienes, que guardan una referencia `ownerId`. En las fichas de inmueble y bien se eligen de una lista; para uno nuevo se pulsa **+ Nuevo propietario**, se escribe el nombre y se acepta, pero la entidad se crea al guardar la ficha.
 
