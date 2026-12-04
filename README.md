@@ -22,7 +22,10 @@ La portada `/` resume todo el patrimonio: **avisos** de contratos que vencen y r
 - **Contratos y adendas**: PDF hasta 100 MiB por versión, en Firebase Cloud Storage; activar/deshactivar contratos sin perder el archivo. Los PDFs nunca se sobrescriben y se pueden borrar con la papelera (30 días).
 - **Evolución anual**: pestaña por inmueble con ingresos cobrados vs gastos de los últimos 5 ejercicios, neto y valor actual, además de un **PDF resumen** imprimible para el gestor.
 
-### 🪙 Bienes y Activos
+### Propietarios
+Página /propietarios con el patrimonio agrupado por titular: totales, gráfica de inmuebles vs bienes y tarjetas con accesos directos a Inmuebles o Bienes **ya filtrados por ese propietario**. Desde cada tarjeta se puede **renombrar** al propietario (solo el nombre), actualizando todos sus inmuebles y bienes; si el nombre ya existe, se fusionan.
+
+
 - Portada con las colecciones: **Todos**, Numismática, Arte y cuadros, Relojes, Electrónica y electrodomésticos y Objetos diversos.
 - Vista de **filas** (por defecto), **cuadrícula** o **álbumes** (tarjetas por álbum, agrupando todas sus hojas); agrupación y orden configurables, filtros por propietario, material, estado, época, **país/origen** y **álbum**, y etiquetas. Si dos álbumes comparten nombre (por ejemplo, Imperio y República), se distinguen por su país/origen.
 - **Ficha flotante** al pulsar cualquier bien: todos sus datos e imágenes, navegación anterior/siguiente, impresión, editar/borrar (con doble confirmación) y URL propia para compartir.
@@ -120,6 +123,7 @@ src/
 │   ├── privacy/           # Modo incógnito y formato central de importes
 │   ├── properties/        # Inmuebles: fichas, alquileres, gastos, contratos
 │   └── tenants/           # Inquilinos y sus documentos
+│   ├── owners/            # Propietarios: resumen por titular y renombrado
 ├── hooks/ lib/ utils/     # Firebase, Storage y utilidades (slugs, compresión…)
 └── types/                 # Modelos compartidos de Firestore
 ```

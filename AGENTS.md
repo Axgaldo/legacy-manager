@@ -19,6 +19,7 @@
 - src/features/properties: Property management, rent rates, expenses.
 - src/features/properties/contracts: Contract management, PDF handling, and addenda.
 - src/features/tenants: Independent tenant directory, documents and property links.
+- src/features/owners: Página `/propietarios`, resumen patrimonial por titular y renombrado de propietarios.
 - src/features/trash: Papelera (borrado suave), purga manual y página `/papelera`.
 - src/features/privacy: Modo incógnito (PrivacyProvider) y formato central de importes (`useMoney`).
 - src/lib: Firebase initialization and storage utilities.
@@ -108,7 +109,7 @@
 ## Tests (Vitest)
 
 - `npm test` (una pasada) y `npm run test:watch`. Vitest 3 usa `vite.config.ts` y el alias `@`, sin configuración extra.
-- Cubierto: `recurringExpensesLogic` (prorrateo IBI/12, vencimientos, media mensual), `rentRates` (tramos, meses sin alquiler), `numbers` (miles), `csv` (escapado, BOM, decimales), `money` (formato y máscaras del modo incógnito), `zip` (cabeceras, CRC32, nombres seguros), `backupReminder` (60 días, fecha inválida, reloj adelantado), `coerce` (conversión defensiva), `propertyReminders` (ventana de 60 días, atrasos), `annualComparison` (agregados por año), `containers` (colisiones de álbumes, países y origen), preferencias de lista (país/álbum/vista) y `propertyList` (orden A-Z/Z-A y agrupación de inmuebles). **93 tests.**
+- Cubierto: `recurringExpensesLogic` (prorrateo IBI/12, vencimientos, media mensual), `rentRates` (tramos, meses sin alquiler), `numbers` (miles), `csv` (escapado, BOM, decimales), `money` (formato y máscaras del modo incógnito), `zip` (cabeceras, CRC32, nombres seguros), `backupReminder` (60 días, fecha inválida, reloj adelantado), `coerce` (conversión defensiva), `propertyReminders` (ventana de 60 días, atrasos), `annualComparison` (agregados por año), `containers` (colisiones de álbumes, países y origen), preferencias de lista (país/álbum/vista) y `propertyList` (orden A-Z/Z-A y agrupación de inmuebles) y `ownerSummary` (totales por propietario). **96 tests.**
 - Son tests de **lógica pura**: no tocan Firebase, DOM ni red, y no hay E2E. Hay que lanzarlos a mano antes de commitear cambios de dinero o cálculos.
 - **CI**: `.github/workflows/ci.yml` ejecuta `npm test`, `npm run lint` y `npm run build` en cada push y pull request (independiente del workflow de despliegue).
 - Si un test falla tras un cambio de modelo, se actualiza junto con la lógica y se explica en el commit; nunca se borra el test para "arreglarlo".
@@ -185,6 +186,7 @@
     - **1.24.0:** **Álbumes en Numismática**. Filtro por **país/origen** (`pais`), filtro por **álbum** (`album`) y orden por país. **Vista Álbumes** (`vista=albumes`, solo Numismática) con una tarjeta por álbum (toda la tarjeta es el botón); aplica el filtro y vuelve a la lista. Las colisiones de nombre tipo `Álbum 1 · Hoja 1` se separan por `import_source` y país dominante (República/Imperio), mientras que contenedores con nombre propio como «Varios países» siguen siendo uno aunque lleguen en varios archivos. Sin cambios en Firestore; sin fotos de portada hasta que existan miniaturas.
     - **1.24.1:** **Jerarquía álbum → hojas**. Corrige 1.24.0: las páginas «Álbum N · Hoja M» ya no son álbumes independientes; se agrupan en su álbum físico, de modo que «Álbum 1 · Imperio Romano» contiene todas sus hojas y «Álbum 1 · República Romana» las suyas. Un álbum moderno «Álbum 1» sin hojas sigue siendo otra entrada. El filtro de álbum y las tarjetas usan el álbum; la lista sigue agrupando por hoja dentro del álbum. Validado con los datos de `_import`: Imperio/República se separan por país y «Varios países» sigue siendo un solo álbum de 94 piezas. 87 tests.
     - **1.25.0:** **Orden y agrupación de inmuebles**. Listado ordenado por nombre **A-Z por defecto** o Z-A, y agrupable por **tipo de inmueble** (orden canónico Piso, Casa, Local, Garaje, Trastero, Finca) o **propietario**. Selectores con la misma filosofía que Bienes: estado en la URL (`agrupar`, `orden`, `propietario`) y en `localStorage`. La lógica vive en `propertyList.ts` (pura y con tests). El filtro de propietario ahora viaja en la URL, listo para enlazar desde la futura página de Propietarios.
+    - **1.26.0:** **Página de Propietarios** (`/propietarios`, entrada principal en la barra lateral). Resumen por titular con totales, gráfica de patrimonio (inmuebles vs bienes, oculta en modo incógnito) y tarjetas: cada bloque de Inmuebles/Bienes enlaza a su sección con `?propietario=` aplicado. Botón ✎ para **renombrar** un propietario (solo el nombre): actualiza `owner` en todos sus inmuebles y bienes, incluidos los de la papelera, en lotes de 400; si el nombre ya existe, se fusionan. Los propietarios se derivan de los datos (`owner`), no hay colección propia.
 
 ---
 
