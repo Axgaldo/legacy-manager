@@ -7,6 +7,8 @@
   body { background-color: #111213; color: #e5e5e5; @apply antialiased; }
   button, input, select, textarea { font: inherit; }
   input, select, textarea { color-scheme: dark; }
+  /* Los placeholders deben leerse como sugerencias, nunca como valores reales. */
+  input::placeholder, textarea::placeholder { color: #64748b; opacity: 1; }
 }
 
 /* Neutral charcoal surfaces with teal reserved for active controls and highlights. */
