@@ -205,6 +205,32 @@ export default function PropertyDetailPage() {
     return () => unsub()
   }, [propertyId])
 
+  // Todo el histórico del inmueble ya está suscrito: sirve para que el
+  // selector de año incluya los ejercicios antiguos con datos reales.
+  const earliestDataYear = useMemo(() => {
+    const years: number[] = []
+    annualPayments.forEach((payment) => {
+      if (Number.isInteger(payment.year) && payment.year > 0) years.push(payment.year)
+    })
+    expenses.forEach((expense) => {
+      if (Number.isInteger(expense.year) && expense.year > 0) years.push(expense.year)
+    })
+    annualOccurrences.forEach((occurrence) => {
+      if (Number.isInteger(occurrence.year) && occurrence.year > 0) years.push(occurrence.year)
+    })
+    const startYear = Number(property?.rentStartMonth?.slice(0, 4))
+    if (Number.isInteger(startYear) && startYear > 0) years.push(startYear)
+    return years.length ? Math.min(...years) : null
+  }, [annualPayments, expenses, annualOccurrences, property?.rentStartMonth])
+
+  const detailYears = useMemo(
+    () => yearOptions(
+      currentYear,
+      earliestDataYear === null ? selectedYear : Math.min(earliestDataYear, selectedYear),
+    ),
+    [currentYear, earliestDataYear, selectedYear],
+  )
+
   // Tenant directory and document index (used by the tenants tab and hero badges)
   useEffect(() => subscribeToTenants(setTenants, (error) => console.error('No se pudieron cargar los inquilinos:', error)), [])
   useEffect(() => subscribeToAllTenantDocuments(setTenantDocuments, (error) => console.error('No se pudo cargar el índice de documentos:', error)), [])
@@ -586,7 +612,7 @@ export default function PropertyDetailPage() {
                 onChange={(e) => setSelectedYear(Number(e.target.value))}
                 className="px-3 py-1.5 rounded-lg border border-slate-700 font-bold text-sm bg-slate-950 text-slate-100 focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
               >
-                {yearOptions(currentYear).map((yr) => (
+                {detailYears.map((yr) => (
                   <option key={yr} value={yr}>
                     {yr}
                   </option>
@@ -812,7 +838,7 @@ export default function PropertyDetailPage() {
         <div className="space-y-5 animate-in fade-in duration-150">
           <div className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div><h3 className="text-base font-bold text-slate-100">Gastos puntuales</h3><p className="text-xs text-slate-400">Registra aquí reparaciones y otros pagos aislados. Las obligaciones que se repiten se configuran en «Gastos periódicos».</p></div>
-            <div className="flex flex-wrap items-center gap-2"><select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100">{yearOptions(currentYear).map((year) => <option key={year}>{year}</option>)}</select><button onClick={() => setIsExpenseModalOpen(true)} className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-600">+ Registrar gasto</button></div>
+            <div className="flex flex-wrap items-center gap-2"><select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100">{detailYears.map((year) => <option key={year}>{year}</option>)}</select><button onClick={() => setIsExpenseModalOpen(true)} className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-600">+ Registrar gasto</button></div>
           </div>
           {visibleExpenses.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-10 text-center"><p className="font-semibold text-slate-200">Sin gastos puntuales para este periodo</p><p className="mt-1 text-xs text-slate-400">Registra aquí reparaciones y otros pagos aislados.</p><button onClick={() => setIsExpenseModalOpen(true)} className="mt-4 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white">Añadir gasto puntual</button></div> : <div className="space-y-4">{expensesByMonth.map(([month, monthExpenses]) => <section key={month} className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900"><header className="flex items-center justify-between border-b border-slate-800 px-4 py-3"><h4 className="font-semibold capitalize text-slate-200">{MONTH_NAMES[month - 1]} {selectedYear}</h4><span className="text-xs text-slate-400">Total: {formatEuro(monthExpenses.reduce((sum, expense) => sum + expense.amount, 0))}</span></header><div className="divide-y divide-slate-800">{monthExpenses.map((expense) => <div key={expense.id} className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold text-slate-300">{EXPENSE_CATEGORIES.find((category) => category.value === expense.category)?.label ?? expense.category}</span><span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">Puntual</span><span className="text-[11px] text-slate-500">{expense.date}</span></div><p className="mt-1 text-sm font-medium text-slate-100">{expense.description}</p><p className="mt-1 text-xs text-slate-400">{expense.invoiceNumber ? `Factura ${expense.invoiceNumber} · ` : ''}{expense.notes || ''}</p></div><div className="flex flex-wrap items-center gap-2 sm:justify-end"><button onClick={() => updateExpenseStatus(expense.id, { invoiceReceived: !expense.invoiceReceived, invoiceReceivedDate: !expense.invoiceReceived ? new Date().toLocaleDateString('sv-SE') : '' })} className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${expense.invoiceReceived ? 'border-teal-800 bg-teal-950 text-teal-200' : 'border-slate-700 text-slate-400'}`}>{expense.invoiceReceived ? `✓ Factura ${expense.invoiceReceivedDate || 'recibida'}` : 'Factura pendiente'}</button><button onClick={() => updateExpenseStatus(expense.id, { isPaid: !expense.isPaid, paidAt: !expense.isPaid ? new Date().toLocaleDateString('sv-SE') : '' })} className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${expense.isPaid ? 'border-emerald-800 bg-emerald-950 text-emerald-200' : 'border-amber-800 bg-amber-950 text-amber-200'}`}>{expense.isPaid ? `✓ Pagado ${expense.paidAt || ''}` : 'Pendiente de pago'}</button><span className="min-w-20 text-right text-sm font-bold text-slate-100">{formatEuro(expense.amount)}</span><button onClick={() => setExpenseToDelete(expense)} aria-label="Eliminar gasto puntual" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-red-950 hover:text-red-300">×</button></div></div>)}</div></section>)}</div>}
         </div>

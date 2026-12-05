@@ -19,6 +19,7 @@ import { usePrivacy } from '@/features/privacy/PrivacyProvider'
 import { useToast } from '@/components/ui/ToastProvider'
 import { downloadAssetsCsv, downloadFiscalYearCsv, downloadFullBackup } from '@/features/backup/backupService'
 import { BACKUP_REMINDER_DAYS, backupStatus, readLastBackupAt } from '@/features/backup/backupReminder'
+import { yearOptions } from '@/utils/years'
 
 const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -63,6 +64,20 @@ export default function HomePage() {
 
   const loading = !propertiesReady || !assetsReady
   const backup = backupStatus(lastBackupAt, now)
+
+  const fiscalYears = useMemo(() => {
+    const values: number[] = []
+    schedules.forEach((schedule) => {
+      const value = Number(schedule.startDate?.slice(0, 4))
+      if (Number.isInteger(value) && value > 0) values.push(value)
+    })
+    properties.forEach((property) => {
+      const value = Number(property.rentStartMonth?.slice(0, 4))
+      if (Number.isInteger(value) && value > 0) values.push(value)
+    })
+    const earliest = values.length ? Math.min(...values) : null
+    return yearOptions(year, earliest === null ? fiscalYear : Math.min(earliest, fiscalYear))
+  }, [schedules, properties, year, fiscalYear])
 
   // Aviso al entrar en Inicio, una vez por sesión del navegador.
   useEffect(() => {
@@ -623,7 +638,7 @@ export default function HomePage() {
                 aria-label="Año fiscal"
                 className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200"
               >
-                {[year - 2, year - 1, year].map((option) => <option key={option} value={option}>{option}</option>)}
+                {fiscalYears.map((option) => <option key={option} value={option}>{option}</option>)}
               </select>
             </div>
             <p className="mt-1 text-xs text-slate-400">Por inmueble: renta cobrada y gastos deducibles por categoría, como la pestaña fiscal.</p>

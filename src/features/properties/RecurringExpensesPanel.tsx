@@ -34,6 +34,18 @@ export default function RecurringExpensesPanel({ propertyId }: { propertyId: str
   useEffect(() => subscribeToRecurringExpenseOccurrences(propertyId, setOccurrences, (e) => setError(e.message)), [propertyId])
 
   const occurrenceById = useMemo(() => new Map(occurrences.map((item) => [item.id, item])), [occurrences])
+  const years = useMemo(() => {
+    const values: number[] = []
+    schedules.forEach((schedule) => {
+      const value = Number(schedule.startDate?.slice(0, 4))
+      if (Number.isInteger(value) && value > 0) values.push(value)
+    })
+    occurrences.forEach((occurrence) => {
+      if (Number.isInteger(occurrence.year) && occurrence.year > 0) values.push(occurrence.year)
+    })
+    const earliest = values.length ? Math.min(...values) : null
+    return yearOptions(currentYear, earliest === null ? year : Math.min(earliest, year))
+  }, [schedules, occurrences, currentYear, year])
   const money = useMoney()
   const formatEuro = (value: number) => money.formatEuro(value, 2)
 
@@ -178,7 +190,7 @@ export default function RecurringExpensesPanel({ propertyId }: { propertyId: str
   return <div className="space-y-5">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-400">Gastos recurrentes</p><h2 className="mt-1 text-2xl font-semibold text-slate-100">Gastos periódicos</h2><p className="mt-1 text-sm text-slate-400">Configura una vez cada tipo de gasto y gestiona sus repeticiones por mes.</p></div>
-      <div className="flex gap-2"><select aria-label="Año" value={year} onChange={(e) => setYear(Number(e.target.value))} className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">{yearOptions(currentYear).map((value) => <option key={value} value={value}>{value}</option>)}</select><button onClick={openCreate} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600">+ Añadir gasto periódico</button></div>
+      <div className="flex gap-2"><select aria-label="Año" value={year} onChange={(e) => setYear(Number(e.target.value))} className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">{years.map((value) => <option key={value} value={value}>{value}</option>)}</select><button onClick={openCreate} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600">+ Añadir gasto periódico</button></div>
     </header>
     {error && <p className="rounded-xl border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
     <div className="space-y-4">{MONTHS.map((monthName, index) => {

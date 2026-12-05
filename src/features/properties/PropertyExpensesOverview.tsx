@@ -8,6 +8,7 @@ import { propertySlug } from '@/utils/slugs'
 import { yearOptions } from '@/utils/years'
 import { useMoney } from '@/features/privacy/money'
 import { isScheduleDueInMonth, occurrenceIdFor } from './recurringExpensesLogic'
+import { useEarliestDataYear } from './earliestYear'
 
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 const monthName = (year: number, month: number) => new Intl.DateTimeFormat('es-ES', { month: 'long' }).format(new Date(year, month - 1, 1))
@@ -28,6 +29,22 @@ export default function PropertyExpensesOverview({ properties }: { properties: P
   const [kind, setKind] = useState<ExpensesKind>('all')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  const earliestExpenseYear = useEarliestDataYear(['expenses'])
+  const earliestScheduleYear = useMemo(() => {
+    const values = schedules
+      .map((schedule) => Number(schedule.startDate?.slice(0, 4)))
+      .filter((value) => Number.isInteger(value) && value > 0)
+    return values.length ? Math.min(...values) : null
+  }, [schedules])
+  const firstDataYear = useMemo(() => {
+    const values = [earliestExpenseYear, earliestScheduleYear].filter((value): value is number => value !== null)
+    return values.length ? Math.min(...values) : null
+  }, [earliestExpenseYear, earliestScheduleYear])
+  const years = useMemo(
+    () => yearOptions(currentYear, firstDataYear === null ? year : Math.min(firstDataYear, year)),
+    [currentYear, firstDataYear, year],
+  )
 
   useEffect(() => {
     setLoading(true)
@@ -104,7 +121,7 @@ export default function PropertyExpensesOverview({ properties }: { properties: P
   }
 
   return <div className="space-y-6">
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-400">Vista transversal</p><h2 className="mt-1 text-2xl font-semibold text-slate-100">Gastos de los inmuebles</h2><p className="mt-1 text-sm text-slate-400">Estado mensual de gastos puntuales y periódicos, por inmueble.</p></div><div className="flex flex-wrap gap-2"><label className="text-xs text-slate-400">Mostrar<select value={kind} onChange={(event) => setKind(event.target.value as ExpensesKind)} className="ml-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"><option value="all">Todos los gastos</option><option value="recurring">Solo periódicos</option><option value="oneoff">Solo puntuales</option></select></label><label className="text-xs text-slate-400">Categoría<select value={category} onChange={(event) => setCategory(event.target.value as 'all' | ExpenseCategory)} className="ml-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"><option value="all">Todas</option>{EXPENSE_CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label><label className="text-xs text-slate-400">Año <select value={year} onChange={(event) => setYear(Number(event.target.value))} className="ml-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">{yearOptions(currentYear).map((value) => <option key={value}>{value}</option>)}</select></label></div></header>
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-400">Vista transversal</p><h2 className="mt-1 text-2xl font-semibold text-slate-100">Gastos de los inmuebles</h2><p className="mt-1 text-sm text-slate-400">Estado mensual de gastos puntuales y periódicos, por inmueble.</p></div><div className="flex flex-wrap gap-2"><label className="text-xs text-slate-400">Mostrar<select value={kind} onChange={(event) => setKind(event.target.value as ExpensesKind)} className="ml-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"><option value="all">Todos los gastos</option><option value="recurring">Solo periódicos</option><option value="oneoff">Solo puntuales</option></select></label><label className="text-xs text-slate-400">Categoría<select value={category} onChange={(event) => setCategory(event.target.value as 'all' | ExpenseCategory)} className="ml-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"><option value="all">Todas</option>{EXPENSE_CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label><label className="text-xs text-slate-400">Año <select value={year} onChange={(event) => setYear(Number(event.target.value))} className="ml-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">{years.map((value) => <option key={value}>{value}</option>)}</select></label></div></header>
     {error && <p className="rounded-xl border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">No se pudieron cargar todos los gastos: {error}</p>}
 
     <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">

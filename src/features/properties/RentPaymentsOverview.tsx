@@ -8,6 +8,7 @@ import { RENT_STATUS_META, resolveAutoRentStatus, resolveRentStatus } from './re
 import { useMoney } from '@/features/privacy/money'
 import { useOwners } from '@/features/owners/OwnerProvider'
 import { isYearInRange, yearOptions } from '@/utils/years'
+import { useEarliestDataYear } from './earliestYear'
 import {
   PROPERTY_TYPE_ICONS,
   PROPERTY_TYPE_LABELS,
@@ -65,6 +66,22 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
   const [sortBy, setSortBy] = useState<RentalSort>(() => parseSort(searchParams.get('orden')))
   const [searchQuery, setSearchQuery] = useState('')
   const [payments, setPayments] = useState<RentPayment[]>([])
+
+  const earliestPaymentYear = useEarliestDataYear(['rentPayments'])
+  const earliestPropertyYear = useMemo(() => {
+    const years = properties
+      .map((property) => Number(property.rentStartMonth?.slice(0, 4)))
+      .filter((value) => Number.isInteger(value) && value > 0)
+    return years.length ? Math.min(...years) : null
+  }, [properties])
+  const firstDataYear = useMemo(() => {
+    const years = [earliestPaymentYear, earliestPropertyYear].filter((value): value is number => value !== null)
+    return years.length ? Math.min(...years) : null
+  }, [earliestPaymentYear, earliestPropertyYear])
+  const years = useMemo(
+    () => yearOptions(currentYear, firstDataYear === null ? year : Math.min(firstDataYear, year)),
+    [currentYear, firstDataYear, year],
+  )
 
   useEffect(() => subscribeToAllYearPayments(year, setPayments), [year])
 
@@ -239,7 +256,7 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
         <h3 className="text-lg font-semibold text-slate-100">Alquileres por inmueble y mes</h3>
         <p className="mt-1 text-sm text-slate-400">Cada celda muestra el estado y el importe recibido.</p>
       </div>
-      <label className="text-xs text-slate-400">Año <select value={year} onChange={(event) => setYear(Number(event.target.value))} className="ml-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">{yearOptions(currentYear).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="text-xs text-slate-400">Año <select value={year} onChange={(event) => setYear(Number(event.target.value))} className="ml-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">{years.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
     </header>
 
     <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">

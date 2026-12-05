@@ -9,6 +9,8 @@ import { downloadFiscalYearCsv } from '@/features/backup/backupService'
 import { useMoney } from '@/features/privacy/money'
 import { useToast } from '@/components/ui/ToastProvider'
 import { useOwners } from '@/features/owners/OwnerProvider'
+import { yearOptions } from '@/utils/years'
+import { useEarliestDataYear } from './earliestYear'
 
 /**
  * Resumen fiscal general de los alquileres (IRPF, rendimiento de capital
@@ -38,6 +40,12 @@ export default function TaxOverview({ properties }: { properties: Property[] }) 
   const [schedules, setSchedules] = useState<RecurringExpenseSchedule[]>([])
   const [occurrences, setOccurrences] = useState<RecurringExpenseOccurrence[]>([])
   const [exporting, setExporting] = useState(false)
+
+  const earliestDataYear = useEarliestDataYear(['rentPayments', 'expenses'])
+  const years = useMemo(
+    () => yearOptions(currentYear, earliestDataYear === null ? year : Math.min(earliestDataYear, year)),
+    [currentYear, earliestDataYear, year],
+  )
 
   const money = useMoney()
   const toast = useToast()
@@ -152,7 +160,7 @@ export default function TaxOverview({ properties }: { properties: Property[] }) 
           </label>
           <label className="text-xs text-slate-400">Ejercicio
             <select value={year} onChange={(event) => setYear(Number(event.target.value))} className="ml-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">
-              {[currentYear - 2, currentYear - 1, currentYear].map((option) => <option key={option} value={option}>{option}</option>)}
+              {years.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
         </div>
