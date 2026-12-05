@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { Property, PropertyType, PropertyStatus } from '@/types'
 import { createProperty, updateProperty } from './propertiesService'
+import { rentAmountForMonth } from './rentRates'
+import { PROPERTY_TYPE_LABELS, sortProperties } from './propertyList'
 import { resolveOwnerName } from '@/utils/owners'
 import { useOwners } from '@/features/owners/OwnerProvider'
 import { ensureOwnerByName } from '@/features/owners/ownersService'
@@ -27,6 +29,7 @@ const PROPERTY_STATUSES: { value: PropertyStatus; label: string; color: string }
 interface PropertyModalProps {
   isOpen: boolean
   propertyToEdit: Property | null
+  properties: Property[]
   owners: string[]
   defaultOwner: string
   onClose: () => void
@@ -36,6 +39,7 @@ interface PropertyModalProps {
 export default function PropertyModal({
   isOpen,
   propertyToEdit,
+  properties,
   owners,
   defaultOwner,
   onClose,
@@ -53,6 +57,7 @@ export default function PropertyModal({
   const [postalCode, setPostalCode] = useState('')
   const [cadastralReference, setCadastralReference] = useState('')
   const [monthlyRent, setMonthlyRent] = useState('')
+  const [linkedPropertyId, setLinkedPropertyId] = useState('')
   const [rentRequiresInvoice, setRentRequiresInvoice] = useState(false)
   const [rentStartMonth, setRentStartMonth] = useState('')
   const [depositAmount, setDepositAmount] = useState('')
@@ -75,6 +80,7 @@ export default function PropertyModal({
       setPostalCode(propertyToEdit.postalCode || '')
       setCadastralReference(propertyToEdit.cadastralReference || '')
       setMonthlyRent('')
+      setLinkedPropertyId(propertyToEdit.linkedPropertyId || '')
       setRentRequiresInvoice(propertyToEdit.rentRequiresInvoice ?? false)
       setRentStartMonth(propertyToEdit.rentStartMonth || '')
       setDepositAmount(propertyToEdit.depositAmount ? String(propertyToEdit.depositAmount) : '')
@@ -92,6 +98,7 @@ export default function PropertyModal({
       setPostalCode('')
       setCadastralReference('')
       setMonthlyRent('')
+      setLinkedPropertyId('')
       setRentRequiresInvoice(false)
       setRentStartMonth(new Date().toLocaleDateString('sv-SE').slice(0, 7))
       setDepositAmount('')
@@ -103,6 +110,12 @@ export default function PropertyModal({
   }, [propertyToEdit, isOpen, resolveName])
 
   if (!isOpen) return null
+
+  const currentRent = propertyToEdit
+    ? rentAmountForMonth(propertyToEdit, new Date().getFullYear(), new Date().getMonth() + 1)
+    : (monthlyRent.trim() ? Number(monthlyRent) || 0 : 0)
+  const linkableProperties = sortProperties(properties.filter((property) => property.id !== propertyToEdit?.id), 'name-asc')
+  const linkedProperty = linkedPropertyId ? properties.find((property) => property.id === linkedPropertyId) : undefined
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -140,6 +153,7 @@ export default function PropertyModal({
         postalCode: postalCode.trim() || undefined,
         cadastralReference: cadastralReference.trim() || undefined,
         ...(propertyToEdit ? {} : { monthlyRent: parsedRent, rentHistory }),
+        linkedPropertyId: linkedPropertyId || undefined,
         rentRequiresInvoice,
         rentStartMonth,
         ...(propertyToEdit?.rentHistory ? { rentHistory: propertyToEdit.rentHistory } : {}),
@@ -346,6 +360,46 @@ export default function PropertyModal({
                 <label className="mt-3 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={rentRequiresInvoice} onChange={(e) => setRentRequiresInvoice(e.target.checked)} className="accent-teal-500"/>El alquiler requiere factura / recibo</label>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs text-slate-300">Fianza (€)<input type="number" min="0" step="0.01" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} placeholder="Importe depositado" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"/></label><label className="text-xs text-slate-300">Referencia del depósito de fianza<input value={avraReference} onChange={(e) => setAvraReference(e.target.value)} placeholder="Referencia autonómica (opcional)" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100"/></label></div>
               </section>}
+
+              <section className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-teal-300">Vincular a otro inmueble</h4>
+                {currentRent > 0 ? (
+                  <div className="mt-2 space-y-2">
+                    <p className="text-xs text-amber-200">
+                      Solo se puede vincular un inmueble cuya renta actual sea 0. Esta ficha tiene una renta de {currentRent} €; cámbiala desde el control mensual si quieres asociarla.
+                    </p>
+                    {linkedPropertyId && (
+                      <button type="button" onClick={() => setLinkedPropertyId('')} className="text-xs font-semibold text-red-300 hover:text-red-200">
+                        Quitar vínculo actual
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <p className="mt-2 text-xs text-slate-400">
+                      Para garajes, trasteros o partes de otro inmueble que no generan renta propia. Se mostrará como «Asociado a…» en lugar de una renta.
+                    </p>
+                    <select
+                      value={linkedPropertyId}
+                      onChange={(event) => setLinkedPropertyId(event.target.value)}
+                      className="mt-3 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                    >
+                      <option value="">Sin vincular</option>
+                      {linkableProperties.map((property) => (
+                        <option key={property.id} value={property.id}>
+                          {property.name} · {PROPERTY_TYPE_LABELS[property.type]}{property.city ? ` · ${property.city}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {linkableProperties.length === 0 && (
+                      <p className="mt-2 text-[11px] text-slate-500">No hay otros inmuebles disponibles para vincular.</p>
+                    )}
+                    {linkedProperty && (
+                      <p className="mt-2 text-[11px] text-teal-300">Se mostrará como asociado a «{linkedProperty.name}».</p>
+                    )}
+                  </>
+                )}
+              </section>
           </div>
 
           {/* Finanzas: gastos fijos (nota) y Valor estimado */}

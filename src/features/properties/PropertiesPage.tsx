@@ -1,5 +1,5 @@
 import { useCallback, useState, useEffect, useMemo } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Property, PropertyStatus, PropertyType, AssetItem, RentPayment, RecurringExpenseSchedule, Tenant } from '@/types'
 import { subscribeToProperties } from './propertiesService'
 import { softDeleteProperty } from '@/features/trash/trashService'
@@ -764,19 +764,20 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
 
               {/* Financial & Tenant Details */}
               <div className="px-5 py-3.5 bg-slate-950/50 border-y border-slate-800 space-y-2">
-                {prop.status === 'rented' ? (
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-xs text-slate-500">Renta mensual:</span>
-                    <span className="text-sm font-bold text-emerald-400">
-                      {money.formatEuro(rentAmountForMonth(prop, currentYear, currentMonth))}/mes
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-xs text-slate-400">Renta mensual:</span>
-                    <span className="text-xs italic text-slate-400">Sin alquiler activo</span>
-                  </div>
-                )}
+                {(() => {
+                  const linked = prop.linkedPropertyId ? properties.find((item) => item.id === prop.linkedPropertyId) : undefined
+                  const rent = rentAmountForMonth(prop, currentYear, currentMonth)
+                  if (prop.status === 'owner-use') {
+                    return <div className="flex items-baseline justify-between"><span className="text-xs text-slate-400">Renta mensual:</span><span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-teal-200">🏠 Uso propio</span></div>
+                  }
+                  if (prop.linkedPropertyId && rent === 0) {
+                    return <div className="flex items-baseline justify-between gap-2"><span className="text-xs text-slate-400">Renta mensual:</span>{linked ? <Link to={`/inmuebles/${propertySlug(linked, properties)}`} onClick={(event) => event.stopPropagation()} className="truncate text-right text-[11px] font-semibold text-teal-300 hover:text-teal-200" title={linked.name}>🔗 Asociado a {linked.name}</Link> : <span className="text-[11px] font-semibold text-teal-300">🔗 Asociado a inmueble</span>}</div>
+                  }
+                  if (prop.status === 'rented') {
+                    return <div className="flex items-baseline justify-between"><span className="text-xs text-slate-500">Renta mensual:</span><span className="text-sm font-bold text-emerald-400">{money.formatEuro(rent)}/mes</span></div>
+                  }
+                  return <div className="flex items-baseline justify-between"><span className="text-xs text-slate-400">Renta mensual:</span><span className="text-xs italic text-slate-400">Sin alquiler activo</span></div>
+                })()}
 
                 {(() => {
                   const paymentStatus = paymentStatusByProperty.get(prop.id)
@@ -859,6 +860,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       <PropertyModal
         isOpen={isModalOpen}
         propertyToEdit={editingProperty}
+        properties={properties}
         owners={owners.map((owner) => owner.name)}
         defaultOwner={defaultOwner}
         onClose={() => setIsModalOpen(false)}

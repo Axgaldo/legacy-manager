@@ -74,6 +74,7 @@ export default function PropertyDetailPage() {
   const [today, setToday] = useState(() => new Date())
 
   const [property, setProperty] = useState<Property | null>(null)
+  const [allProperties, setAllProperties] = useState<Property[]>([])
   const [loading, setLoading] = useState(true)
 
   // Selected sub-tab
@@ -140,6 +141,7 @@ export default function PropertyDetailPage() {
     if (!id) return
     propertyIdRef.current = null
     const unsub = subscribeToProperties((items) => {
+      setAllProperties(items)
       const found = items.find((p) => p.id === id || propertySlug(p, items) === id || p.id === propertyIdRef.current)
       if (found) {
         propertyIdRef.current = found.id
@@ -399,6 +401,11 @@ export default function PropertyDetailPage() {
     )
   }
 
+  const linkedProperty = property.linkedPropertyId
+    ? allProperties.find((item) => item.id === property.linkedPropertyId)
+    : undefined
+  const currentRent = rentAmountForMonth(property, today.getFullYear(), today.getMonth() + 1)
+
   return (
     <div className="space-y-6">
       {/* Top Breadcrumb & Actions */}
@@ -476,7 +483,19 @@ export default function PropertyDetailPage() {
         <div className="flex items-center gap-4 bg-slate-950/50 p-4 rounded-xl border border-slate-800 shrink-0">
           <div>
             <p className="text-[10px] uppercase font-bold text-slate-400">Renta Mensual</p>
-            <p className="text-xl font-bold text-emerald-400">{formatEuro(rentAmountForMonth(property, today.getFullYear(), today.getMonth() + 1))}/mes</p>
+            {property.status === 'owner-use' ? (
+              <span className="mt-1 inline-flex rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-sm font-bold text-teal-200">🏠 Uso propio</span>
+            ) : property.linkedPropertyId && currentRent === 0 ? (
+              linkedProperty ? (
+                <Link to={`/inmuebles/${propertySlug(linkedProperty, allProperties)}`} className="mt-1 inline-flex max-w-[18rem] truncate rounded-md border border-teal-800 bg-teal-950/50 px-2.5 py-1 text-sm font-bold text-teal-200 hover:border-teal-600 hover:text-teal-100" title={linkedProperty.name}>
+                  🔗 Asociado a {linkedProperty.name}
+                </Link>
+              ) : (
+                <p className="mt-1 text-sm font-bold text-teal-300">🔗 Asociado a inmueble</p>
+              )
+            ) : (
+              <p className="text-xl font-bold text-emerald-400">{formatEuro(currentRent)}/mes</p>
+            )}
           </div>
           <div className="w-px h-8 bg-slate-800" />
           <div>
@@ -949,7 +968,7 @@ export default function PropertyDetailPage() {
         }}
         onClose={() => setExpenseToDelete(null)}
       />
-      <PropertyModal isOpen={isPropertyEditOpen} propertyToEdit={property} owners={owners} defaultOwner={defaultOwner} onClose={() => setIsPropertyEditOpen(false)} onSaved={() => setIsPropertyEditOpen(false)} />
+      <PropertyModal isOpen={isPropertyEditOpen} propertyToEdit={property} properties={allProperties} owners={owners} defaultOwner={defaultOwner} onClose={() => setIsPropertyEditOpen(false)} onSaved={() => setIsPropertyEditOpen(false)} />
     </div>
   )
 }
