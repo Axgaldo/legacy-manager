@@ -192,8 +192,24 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     const result = new Map<string, { collected: number; currentPaid: boolean; currentApplicable: boolean; arrearsCount: number; arrearsAmount: number }>()
     properties.forEach((property) => {
       const propertyPayments = rentPayments.filter((payment) => payment.propertyId === property.id)
-      const current = propertyPayments.find((payment) => payment.year === currentYear && payment.month === currentMonth)
-      const arrears = propertyPayments.map((payment) => ({ payment, due: rentAmountForMonth(property, payment.year, payment.month), received: payment.receivedAmount ?? (payment.isPaid ? payment.amount : 0) })).filter(({ payment, due, received }) => (payment.year < currentYear || (payment.year === currentYear && payment.month < currentMonth)) && due > received)
+      const currentYearPayments = propertyPayments.filter((payment) => payment.year === currentYear)
+      const paymentByMonth = new Map(currentYearPayments.map((payment) => [payment.month, payment]))
+      const current = paymentByMonth.get(currentMonth)
+      let arrearsCount = 0
+      let arrearsAmount = 0
+      // Los atrasos se calculan con el calendario, no solo con los documentos
+      // de cobro existentes: un mes vencido sin pago también está en retraso.
+      for (let month = 1; month < currentMonth; month++) {
+        if (!isRentApplicableForMonth(property, currentYear, month)) continue
+        const due = rentAmountForMonth(property, currentYear, month)
+        if (due <= 0) continue
+        const payment = paymentByMonth.get(month)
+        const received = payment?.receivedAmount ?? (payment?.isPaid ? payment.amount : 0)
+        if (received < due) {
+          arrearsCount += 1
+          arrearsAmount += due - received
+        }
+      }
       const currentDue = rentAmountForMonth(property, currentYear, currentMonth)
       const currentApplicable = isRentApplicableForMonth(property, currentYear, currentMonth)
       const currentReceived = currentApplicable ? current?.receivedAmount ?? (current?.isPaid ? current.amount : 0) : 0
@@ -201,8 +217,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
         collected: currentReceived,
         currentPaid: currentReceived >= currentDue && currentDue > 0,
         currentApplicable,
-        arrearsCount: arrears.length,
-        arrearsAmount: arrears.reduce((sum, item) => sum + Math.max(0, item.due - item.received), 0),
+        arrearsCount,
+        arrearsAmount,
       })
     })
     return result

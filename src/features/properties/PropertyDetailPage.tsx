@@ -243,7 +243,7 @@ export default function PropertyDetailPage() {
       totalCollected += received
       if (received >= amount && amount > 0) {
         paidMonthsCount++
-      } else if (p || (selectedYear === currentYear && m === currentMonth)) {
+      } else if (amount > 0) {
         totalPending += Math.max(0, amount - received)
       }
     }
@@ -615,7 +615,7 @@ export default function PropertyDetailPage() {
                   const rentChanged = rentApplicable && (property.rentHistory?.some((rate) => rate.effectiveFrom === `${selectedYear}-${String(monthNum).padStart(2, '0')}`) ?? false)
                   const isCurrentMonth = selectedYear === currentYear && monthNum === currentMonth
                   const isFutureMonth = selectedYear > currentYear || (selectedYear === currentYear && monthNum > currentMonth)
-                  const isOverdue = rentApplicable && Boolean(payment) && !isPaid && !isCurrentMonth && !isFutureMonth
+                  const isOverdue = status === 'overdue'
                   const autoStatus = resolveAutoRentStatus({ rentApplicable, received, due: amount, isFuture: isFutureMonth, isCurrent: isCurrentMonth, rentChanged })
                   const status = resolveRentStatus(payment?.manualStatus, autoStatus)
                   const statusMeta = RENT_STATUS_META[status]
