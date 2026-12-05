@@ -13,6 +13,7 @@ import PropertyExpensesOverview from './PropertyExpensesOverview'
 import RentPaymentsOverview from './RentPaymentsOverview'
 import TaxOverview from './TaxOverview'
 import { isRentApplicableForMonth, rentAmountForMonth } from './rentRates'
+import { RENT_STATUS_META, resolveAutoRentStatus, resolveRentStatus } from './rentPaymentStatus'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { propertySlug } from '@/utils/slugs'
 import { getDefaultOwner, getOwnerOptions } from '@/utils/owners'
@@ -31,20 +32,210 @@ import {
   type PropertySortBy,
 } from './propertyList'
 
+function PropertyRentValue({
+  property,
+  linked,
+  properties,
+  year,
+  month,
+}: {
+  property: Property
+  linked?: Property
+  properties: Property[]
+  year: number
+  month: number
+}) {
+  const money = useMoney()
+  const rent = rentAmountForMonth(property, year, month)
+  if (property.status === 'owner-use') {
+    return <span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-teal-200">🏠 Uso propio</span>
+  }
+  if (property.linkedPropertyId && rent === 0) {
+    return linked
+      ? <Link to={`/inmuebles/${propertySlug(linked, properties)}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} className="truncate text-right text-[11px] font-semibold text-teal-300 hover:text-teal-200" title={linked.name}>🔗 Asociado a {linked.name}</Link>
+      : <span className="text-[11px] font-semibold text-teal-300">🔗 Asociado a inmueble</span>
+  }
+  if (property.status === 'rented') {
+    return <span className="text-sm font-bold text-emerald-400">{money.formatEuro(rent)}/mes</span>
+  }
+  return <span className="text-xs italic text-slate-400">Sin alquiler activo</span>
+}
+
+function PropertyStatusBadge({ status }: { status: PropertyStatus }) {
+  return (
+    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+      status === 'rented'
+        ? 'border-emerald-800 bg-emerald-950/60 text-emerald-300'
+        : status === 'vacant'
+          ? 'border-amber-800 bg-amber-950/60 text-amber-300'
+          : 'border-slate-700 bg-slate-800 text-teal-200'
+    }`}>
+      {status === 'rented' ? 'Alquilado' : status === 'vacant' ? 'Vacío' : 'Uso propio'}
+    </span>
+  )
+}
+
+function lastMonthRentSummary(
+  property: Property,
+  paymentByPropertyMonth: Map<string, RentPayment>,
+  now: Date,
+) {
+  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  const year = previous.getFullYear()
+  const month = previous.getMonth() + 1
+  const payment = paymentByPropertyMonth.get(`${property.id}_${year}_${month}`)
+  const applicable = isRentApplicableForMonth(property, year, month)
+  const due = rentAmountForMonth(property, year, month)
+  const received = applicable ? payment?.receivedAmount ?? (payment?.isPaid ? payment.amount : 0) : 0
+  const rentChanged = property.rentHistory?.some((rate) => rate.effectiveFrom === `${year}-${String(month).padStart(2, '0')}`) ?? false
+  const status = resolveRentStatus(payment?.manualStatus, resolveAutoRentStatus({
+    rentApplicable: applicable,
+    received,
+    due,
+    isFuture: false,
+    isCurrent: false,
+    rentChanged,
+  }))
+  const rawLabel = previous.toLocaleDateString('es-ES', { month: 'short', year: 'numeric' })
+  return {
+    status,
+    label: rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1),
+    meta: RENT_STATUS_META[status],
+  }
+}
+
+type PropertyPaymentStatus = {
+  collected: number
+  currentPaid: boolean
+  currentApplicable: boolean
+  arrearsCount: number
+  arrearsAmount: number
+}
+
+function PropertyRow({
+  property,
+  properties,
+  ownerName,
+  tenantNames,
+  paymentStatus,
+  recurringAverage,
+  paymentByPropertyMonth,
+  today,
+  onOpen,
+  onEdit,
+  onDelete,
+}: {
+  property: Property
+  properties: Property[]
+  ownerName: string
+  tenantNames: string[]
+  paymentStatus?: PropertyPaymentStatus
+  recurringAverage: number
+  paymentByPropertyMonth: Map<string, RentPayment>
+  today: Date
+  onOpen: () => void
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const money = useMoney()
+  const linked = property.linkedPropertyId ? properties.find((item) => item.id === property.linkedPropertyId) : undefined
+  const rent = rentAmountForMonth(property, today.getFullYear(), today.getMonth() + 1)
+  const isSpecial = property.status === 'owner-use' || Boolean(property.linkedPropertyId && rent === 0)
+  const lastMonth = lastMonthRentSummary(property, paymentByPropertyMonth, today)
+
+  return (
+    <div
+      role="link"
+      tabIndex={0}
+      aria-label={`Abrir ${property.name}`}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onOpen()
+        }
+      }}
+      className="grid cursor-pointer grid-cols-1 gap-3 px-4 py-3.5 transition hover:bg-slate-800/40 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-500 desktop:grid-cols-[minmax(0,2.2fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto] desktop:items-center"
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="text-2xl shrink-0" aria-hidden="true">{PROPERTY_TYPE_ICONS[property.type] || '🏠'}</span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="truncate text-sm font-bold text-slate-100" title={property.name}>{property.name}</h4>
+            <PropertyStatusBadge status={property.status} />
+          </div>
+          <p className="mt-0.5 truncate text-xs text-slate-400">
+            {PROPERTY_TYPE_LABELS[property.type]} · {property.city} ({property.province}){property.address ? ` · ${property.address}` : ''}
+          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+            <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 font-semibold text-teal-200">👤 {ownerName}</span>
+            {tenantNames.length > 0 && <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-slate-300">👥 {tenantNames.join(', ')}</span>}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1 text-xs">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-slate-500">Renta</span>
+          <PropertyRentValue property={property} linked={linked} properties={properties} year={today.getFullYear()} month={today.getMonth() + 1} />
+        </div>
+        {recurringAverage > 0 && <div className="flex justify-between gap-2 text-slate-500"><span>Gastos</span><span>{money.formatEuro(recurringAverage)}/mes</span></div>}
+      </div>
+
+      <div className="text-xs">
+        {isSpecial ? (
+          <p className="text-slate-500">Sin control de cobro mensual</p>
+        ) : (
+          <>
+            <p className="text-[10px] text-slate-500">Último mes · {lastMonth.label}</p>
+            <p className={`mt-0.5 font-semibold ${RENT_LIST_TEXT[lastMonth.status] ?? 'text-slate-500'}`}>
+              {lastMonth.status === 'na' ? '— Sin contrato' : `${lastMonth.meta.icon} ${lastMonth.meta.label}`}
+            </p>
+          </>
+        )}
+        {paymentStatus?.arrearsCount ? (
+          <p className="mt-1 text-[11px] font-semibold text-red-300">⚠ {paymentStatus.arrearsCount} atraso(s) · {money.formatEuro(paymentStatus.arrearsAmount)}</p>
+        ) : null}
+      </div>
+
+      <div
+        className="flex items-center gap-1 self-start desktop:self-center"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        <button type="button" onClick={onEdit} className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-800">Editar</button>
+        <button type="button" onClick={onDelete} aria-label={`Mover ${property.name} a la papelera`} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-950/50 hover:text-red-300">🗑</button>
+        <span className="pl-1 text-slate-500" aria-hidden="true">→</span>
+      </div>
+    </div>
+  )
+}
+type PropertyView = 'grid' | 'list'
 export type PropertiesTab = 'properties' | 'rentals' | 'expenses' | 'fiscal' | 'tenants'
 
 const PROPERTY_LIST_STORAGE_KEY = 'legacy-manager:inmuebles:lista'
+const RENT_LIST_TEXT: Record<string, string> = {
+  paid: 'text-emerald-300',
+  partial: 'text-red-300',
+  overdue: 'text-red-300',
+  overpaid: 'text-amber-300',
+  'rent-change': 'text-sky-300',
+  current: 'text-amber-300',
+  future: 'text-slate-500',
+  na: 'text-slate-500',
+}
 
-function readPropertyListStored(): { groupBy: PropertyGroupBy; sortBy: PropertySortBy } {
+function readPropertyListStored(): { groupBy: PropertyGroupBy; sortBy: PropertySortBy; view: PropertyView } {
   try {
     const raw = window.localStorage.getItem(PROPERTY_LIST_STORAGE_KEY)
-    const parsed = raw ? JSON.parse(raw) as { groupBy?: string; sortBy?: string } : {}
+    const parsed = raw ? JSON.parse(raw) as { groupBy?: string; sortBy?: string; view?: string } : {}
     return {
       groupBy: parsed.groupBy === 'type' || parsed.groupBy === 'owner' || parsed.groupBy === 'province' ? parsed.groupBy : 'none',
       sortBy: parsed.sortBy === 'name-desc' ? 'name-desc' : 'name-asc',
+      view: parsed.view === 'list' ? 'list' : 'grid',
     }
   } catch {
-    return { groupBy: 'none', sortBy: 'name-asc' }
+    return { groupBy: 'none', sortBy: 'name-asc', view: 'grid' }
   }
 }
 
@@ -63,6 +254,12 @@ function parseGroupParam(value: string | null): PropertyGroupBy | null {
 function parseSortParam(value: string | null): PropertySortBy | null {
   if (value === 'nombre-desc') return 'name-desc'
   if (value === 'nombre-asc') return 'name-asc'
+  return null
+}
+
+function parseViewParam(value: string | null): PropertyView | null {
+  if (value === 'lista') return 'list'
+  if (value === 'cuadricula') return 'grid'
   return null
 }
 
@@ -110,6 +307,9 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const [sortBy, setSortBy] = useState<PropertySortBy>(
     () => parseSortParam(searchParams.get('orden')) ?? initialListPreferences.sortBy,
   )
+  const [view, setView] = useState<PropertyView>(
+    () => parseViewParam(searchParams.get('vista')) ?? initialListPreferences.view,
+  )
 
   // Las preferencias viajan en la URL, como en Bienes, y se recuerdan en el navegador.
   useEffect(() => {
@@ -119,6 +319,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     else next.set('agrupar', groupBy === 'type' ? 'tipo' : groupBy === 'province' ? 'provincia' : 'propietario')
     if (sortBy === 'name-asc') next.delete('orden')
     else next.set('orden', 'nombre-desc')
+    if (view === 'grid') next.delete('vista')
+    else next.set('vista', 'lista')
     if (ownerFilter === 'all') next.delete('propietario')
     else next.set('propietario', ownerFilter)
     if (provinceFilter === 'all') next.delete('provincia')
@@ -127,11 +329,11 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     else next.set('tipo', typeFilter)
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
     try {
-      window.localStorage.setItem(PROPERTY_LIST_STORAGE_KEY, JSON.stringify({ groupBy, sortBy }))
+      window.localStorage.setItem(PROPERTY_LIST_STORAGE_KEY, JSON.stringify({ groupBy, sortBy, view }))
     } catch {
       // Sin localStorage se sigue usando la URL.
     }
-  }, [overview, groupBy, sortBy, ownerFilter, provinceFilter, typeFilter, searchParams, setSearchParams])
+  }, [overview, groupBy, sortBy, view, ownerFilter, provinceFilter, typeFilter, searchParams, setSearchParams])
 
   useEffect(() => {
     const unsubscribe = subscribeToProperties(
@@ -209,6 +411,11 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const currentYear = today.getFullYear()
   const currentMonth = today.getMonth() + 1
   const currentMonthLabel = today.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })
+
+  const paymentByPropertyMonth = useMemo(
+    () => new Map(rentPayments.map((payment) => [`${payment.propertyId}_${payment.year}_${payment.month}`, payment])),
+    [rentPayments],
+  )
 
   const paymentStatusByProperty = useMemo(() => {
     const result = new Map<string, { collected: number; currentPaid: boolean; currentApplicable: boolean; arrearsCount: number; arrearsAmount: number }>()
@@ -664,6 +871,10 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
             <option value="name-asc">Nombre A-Z</option>
             <option value="name-desc">Nombre Z-A</option>
           </select>
+          <div className="inline-flex overflow-hidden rounded-xl border border-slate-700" role="group" aria-label="Vista de inmuebles">
+            <button type="button" onClick={() => setView('list')} className={`px-3 py-2 text-xs font-semibold transition ${view === 'list' ? 'bg-teal-700 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}`}>☰ Lista</button>
+            <button type="button" onClick={() => setView('grid')} className={`px-3 py-2 text-xs font-semibold transition ${view === 'grid' ? 'bg-teal-700 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}`}>▦ Cuadrícula</button>
+          </div>
         </div>
       </div>
     </div>
@@ -709,7 +920,27 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                   <span className="text-xs text-slate-500">{group.items.length} inmueble{group.items.length === 1 ? '' : 's'}</span>
                 </header>
               )}
-              <div className="grid grid-cols-1 desktop:grid-cols-3 gap-5">
+              {view === 'list' ? (
+                <div className="divide-y divide-slate-800 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+                  {group.items.map((prop) => (
+                    <PropertyRow
+                      key={prop.id}
+                      property={prop}
+                      properties={properties}
+                      ownerName={resolveName(prop.ownerId, prop.owner)}
+                      tenantNames={tenantNamesFor(prop)}
+                      paymentStatus={paymentStatusByProperty.get(prop.id)}
+                      recurringAverage={recurringAverageByProperty.get(prop.id) ?? 0}
+                      paymentByPropertyMonth={paymentByPropertyMonth}
+                      today={today}
+                      onOpen={() => navigate(`/inmuebles/${propertySlug(prop, properties)}`)}
+                      onEdit={() => handleOpenEditModal(prop)}
+                      onDelete={() => setPropertyToDelete(prop)}
+                    />
+                  ))}
+                </div>
+              ) : (
+              <div className="grid grid-cols-1 desktop:grid-cols-3 wide:grid-cols-4 gap-5">
                 {group.items.map((prop) => (
             <div
               key={prop.id}
@@ -768,20 +999,16 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
 
               {/* Financial & Tenant Details */}
               <div className="px-5 py-3.5 bg-slate-950/50 border-y border-slate-800 space-y-2">
-                {(() => {
-                  const linked = prop.linkedPropertyId ? properties.find((item) => item.id === prop.linkedPropertyId) : undefined
-                  const rent = rentAmountForMonth(prop, currentYear, currentMonth)
-                  if (prop.status === 'owner-use') {
-                    return <div className="flex items-baseline justify-between"><span className="text-xs text-slate-400">Renta mensual:</span><span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-teal-200">🏠 Uso propio</span></div>
-                  }
-                  if (prop.linkedPropertyId && rent === 0) {
-                    return <div className="flex items-baseline justify-between gap-2"><span className="text-xs text-slate-400">Renta mensual:</span>{linked ? <Link to={`/inmuebles/${propertySlug(linked, properties)}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} className="truncate text-right text-[11px] font-semibold text-teal-300 hover:text-teal-200" title={linked.name}>🔗 Asociado a {linked.name}</Link> : <span className="text-[11px] font-semibold text-teal-300">🔗 Asociado a inmueble</span>}</div>
-                  }
-                  if (prop.status === 'rented') {
-                    return <div className="flex items-baseline justify-between"><span className="text-xs text-slate-500">Renta mensual:</span><span className="text-sm font-bold text-emerald-400">{money.formatEuro(rent)}/mes</span></div>
-                  }
-                  return <div className="flex items-baseline justify-between"><span className="text-xs text-slate-400">Renta mensual:</span><span className="text-xs italic text-slate-400">Sin alquiler activo</span></div>
-                })()}
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs text-slate-500">Renta mensual:</span>
+                  <PropertyRentValue
+                    property={prop}
+                    linked={prop.linkedPropertyId ? properties.find((item) => item.id === prop.linkedPropertyId) : undefined}
+                    properties={properties}
+                    year={currentYear}
+                    month={currentMonth}
+                  />
+                </div>
 
                 {(() => {
                   const paymentStatus = paymentStatusByProperty.get(prop.id)
@@ -853,6 +1080,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
             </div>
                 ))}
               </div>
+              )}
             </section>
           ))}
         </div>
