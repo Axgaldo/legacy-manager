@@ -153,7 +153,7 @@ export default function PropertyModal({
         postalCode: postalCode.trim() || undefined,
         cadastralReference: cadastralReference.trim() || undefined,
         ...(propertyToEdit ? {} : { monthlyRent: parsedRent, rentHistory }),
-        linkedPropertyId: linkedPropertyId || undefined,
+        linkedPropertyId: currentRent === 0 ? linkedPropertyId : '',
         rentRequiresInvoice,
         rentStartMonth,
         ...(propertyToEdit?.rentHistory ? { rentHistory: propertyToEdit.rentHistory } : {}),

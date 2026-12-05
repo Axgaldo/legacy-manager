@@ -213,6 +213,10 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const paymentStatusByProperty = useMemo(() => {
     const result = new Map<string, { collected: number; currentPaid: boolean; currentApplicable: boolean; arrearsCount: number; arrearsAmount: number }>()
     properties.forEach((property) => {
+      if (property.status === 'owner-use') {
+        result.set(property.id, { collected: 0, currentPaid: false, currentApplicable: false, arrearsCount: 0, arrearsAmount: 0 })
+        return
+      }
       const propertyPayments = rentPayments.filter((payment) => payment.propertyId === property.id)
       const currentYearPayments = propertyPayments.filter((payment) => payment.year === currentYear)
       const paymentByMonth = new Map(currentYearPayments.map((payment) => [payment.month, payment]))
@@ -771,7 +775,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                     return <div className="flex items-baseline justify-between"><span className="text-xs text-slate-400">Renta mensual:</span><span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-teal-200">🏠 Uso propio</span></div>
                   }
                   if (prop.linkedPropertyId && rent === 0) {
-                    return <div className="flex items-baseline justify-between gap-2"><span className="text-xs text-slate-400">Renta mensual:</span>{linked ? <Link to={`/inmuebles/${propertySlug(linked, properties)}`} onClick={(event) => event.stopPropagation()} className="truncate text-right text-[11px] font-semibold text-teal-300 hover:text-teal-200" title={linked.name}>🔗 Asociado a {linked.name}</Link> : <span className="text-[11px] font-semibold text-teal-300">🔗 Asociado a inmueble</span>}</div>
+                    return <div className="flex items-baseline justify-between gap-2"><span className="text-xs text-slate-400">Renta mensual:</span>{linked ? <Link to={`/inmuebles/${propertySlug(linked, properties)}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} className="truncate text-right text-[11px] font-semibold text-teal-300 hover:text-teal-200" title={linked.name}>🔗 Asociado a {linked.name}</Link> : <span className="text-[11px] font-semibold text-teal-300">🔗 Asociado a inmueble</span>}</div>
                   }
                   if (prop.status === 'rented') {
                     return <div className="flex items-baseline justify-between"><span className="text-xs text-slate-500">Renta mensual:</span><span className="text-sm font-bold text-emerald-400">{money.formatEuro(rent)}/mes</span></div>

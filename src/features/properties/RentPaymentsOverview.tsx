@@ -137,6 +137,10 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
   const arrearsByProperty = useMemo(() => {
     const result = new Map<string, boolean>()
     properties.forEach((property) => {
+      if (property.status === 'owner-use') {
+        result.set(property.id, false)
+        return
+      }
       let hasArrears = false
       for (let month = 1; month <= dueMonths; month++) {
         if (!isRentApplicableForMonth(property, year, month)) continue
