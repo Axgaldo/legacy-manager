@@ -7,6 +7,7 @@ import { propertySlug } from '@/utils/slugs'
 import { RENT_STATUS_META, resolveAutoRentStatus, resolveRentStatus } from './rentPaymentStatus'
 import { useMoney } from '@/features/privacy/money'
 import { useOwners } from '@/features/owners/OwnerProvider'
+import { isYearInRange, yearOptions } from '@/utils/years'
 import {
   PROPERTY_TYPE_ICONS,
   PROPERTY_TYPE_LABELS,
@@ -51,7 +52,7 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
   const currentMonth = now.getMonth() + 1
   const [year, setYear] = useState(() => {
     const value = Number(searchParams.get('ano'))
-    return Number.isInteger(value) && value >= currentYear - 2 && value <= currentYear + 1 ? value : currentYear
+    return isYearInRange(value, currentYear) ? value : currentYear
   })
   const [statusFilter, setStatusFilter] = useState<RentalStatusFilter>(() => parseStatus(searchParams.get('estado')))
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>(() => parsePayment(searchParams.get('cobros')))
@@ -238,7 +239,7 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
         <h3 className="text-lg font-semibold text-slate-100">Alquileres por inmueble y mes</h3>
         <p className="mt-1 text-sm text-slate-400">Cada celda muestra el estado y el importe recibido.</p>
       </div>
-      <label className="text-xs text-slate-400">Año <select value={year} onChange={(event) => setYear(Number(event.target.value))} className="ml-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">{[currentYear - 2, currentYear - 1, currentYear, currentYear + 1].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="text-xs text-slate-400">Año <select value={year} onChange={(event) => setYear(Number(event.target.value))} className="ml-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">{yearOptions(currentYear).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
     </header>
 
     <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
@@ -298,8 +299,8 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
     </div>
 
     <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
-      <table className="min-w-[1050px] w-full border-collapse text-xs">
-        <thead><tr className="border-b border-slate-700 bg-slate-950/70 text-slate-400"><th className="sticky left-0 z-10 min-w-48 bg-slate-950 px-4 py-3 text-left">Inmueble</th>{MONTHS.map((month) => <th key={month} className="min-w-20 px-2 py-3 text-center">{month}</th>)}</tr></thead>
+      <table className="min-w-[980px] w-full border-collapse text-xs">
+        <thead><tr className="border-b border-slate-700 bg-slate-950/70 text-slate-400"><th className="sticky left-0 z-10 min-w-44 bg-slate-950 px-4 py-3 text-left">Inmueble</th>{MONTHS.map((month) => <th key={month} className="min-w-16 px-2 py-3 text-center">{month}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-800">
           {sortedProperties.map((property) => {
             const linked = linkedPropertyFor(property)

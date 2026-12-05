@@ -202,7 +202,7 @@ export default function AppLayout() {
           <span className="min-w-0 flex-1 truncate font-semibold">{navItems.find((item) => item.to === '/' ? location.pathname === '/' : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`))?.label ?? 'Legacy Manager'}</span>
           <button onClick={() => setSearchOpen(true)} aria-label="Buscar" className="p-2 rounded-lg hover:bg-slate-800"><span className="text-lg">⌕</span></button>
         </header>
-        <div className="max-w-6xl mx-auto px-4 desktop:px-8 py-6 desktop:py-8">
+        <div className="max-w-[1700px] mx-auto px-4 desktop:px-8 py-6 desktop:py-8">
           {/* Keeps the sidebar alive if one screen fails; the global boundary is the last resort. */}
           <ErrorBoundary compact resetKey={location.pathname}>
             <Suspense fallback={<PageLoader compact />}>

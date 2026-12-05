@@ -68,7 +68,7 @@ export default function OwnersPage() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 wide:grid-cols-4">
           {owners.map((owner) => {
             const summary = summaryById.get(owner.id)
             return <OwnerCard key={owner.id} ownerId={owner.id} name={owner.name} summary={summary} />

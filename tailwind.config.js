@@ -10,6 +10,7 @@ export default {
         // Tablets en vertical y móviles usan el layout compacto; a partir de
         // 1024 px en horizontal se comporta como escritorio.
         desktop: { raw: '(orientation: landscape) and (min-width: 1024px)' },
+        wide: '1600px',
       },
       colors: {
         // Brand palette — can be customised later

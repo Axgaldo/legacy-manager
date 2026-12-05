@@ -672,7 +672,7 @@ export default function CollectionsPage() {
       {isLanding ? (
         <section className="space-y-3">
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400">Colecciones</h3>
-          <div className="grid grid-cols-1 gap-4 desktop:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 desktop:grid-cols-3 wide:grid-cols-4">
             {collectionStats.map((collection) => (
               <button
                 key={collection.key}
@@ -952,7 +952,7 @@ export default function CollectionsPage() {
               addLabel={isNumismaticaCollection ? 'Añadir moneda o medalla' : 'Añadir bien'}
             />
           ) : view === 'albums' ? (
-            <div className="grid gap-4 desktop:grid-cols-3">
+            <div className="grid gap-4 desktop:grid-cols-3 wide:grid-cols-4">
               {albumCards.map((container) => (
                 <AlbumCard key={container.key} container={container} onOpen={openAlbum} />
               ))}
@@ -1188,7 +1188,7 @@ function AssetGrid({ assets, onOpen, onEdit, onDelete, resolveName }: { assets: 
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-5 desktop:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 desktop:grid-cols-3 wide:grid-cols-4">
         {visible.map((asset) => (
           <AssetCard key={asset.id} asset={asset} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} ownerName={resolveName(asset.ownerId, asset.owner)} />
         ))}
