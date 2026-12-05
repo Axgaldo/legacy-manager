@@ -39,6 +39,8 @@ export interface Property extends TimestampedDoc {
   postalCode?: string
   cadastralReference?: string
   monthlyRent?: number
+  /** Inmueble al que se asocia una plaza/trastero con renta 0. */
+  linkedPropertyId?: string
   rentStartMonth?: string
   rentRequiresInvoice?: boolean
   rentHistory?: RentRate[]

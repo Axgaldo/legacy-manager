@@ -37,6 +37,7 @@ export function subscribeToProperties(
       postalCode: asString(data.postalCode),
       cadastralReference: asString(data.cadastralReference),
       monthlyRent: asNumber(data.monthlyRent),
+      linkedPropertyId: asString(data.linkedPropertyId) || undefined,
       rentStartMonth: asString(data.rentStartMonth) || undefined,
       rentRequiresInvoice: asBoolean(data.rentRequiresInvoice),
       rentHistory: Array.isArray(data.rentHistory)
