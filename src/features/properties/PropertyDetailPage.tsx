@@ -701,7 +701,7 @@ export default function PropertyDetailPage() {
                               </select>
                             </div>
                             <span className={`text-[10px] font-semibold ${statusMeta.text}`}>
-                              {statusMeta.label} · {manualStatus === 'auto' ? 'automático' : 'manual'}
+                              {statusMeta.icon} {statusMeta.label} · {manualStatus === 'auto' ? 'automático' : 'manual'}
                             </span>
                             {payment?.updatedBy && isPaid && (
                               <span className="block truncate max-w-[150px] text-[10px] text-slate-400">
@@ -742,7 +742,7 @@ export default function PropertyDetailPage() {
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${statusMeta.badge}`}>
                                 <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} />
-                                {statusMeta.label}
+                                {statusMeta.icon} {statusMeta.label}
                               </span>
                               {warningActive && showWarning && (
                                 <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${warningIsExcess ? 'border-amber-800 bg-amber-950/60 text-amber-300' : 'border-red-800 bg-red-950/60 text-red-300'}`}>

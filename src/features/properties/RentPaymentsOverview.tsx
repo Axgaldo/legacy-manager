@@ -26,16 +26,6 @@ const STATUS_TEXT: Record<string, string> = {
   future: 'text-slate-500',
   na: 'text-slate-600',
 }
-const STATUS_ICON: Record<string, string> = {
-  paid: '✓',
-  partial: '◒',
-  overdue: '⚠',
-  overpaid: '▲',
-  'rent-change': '↻',
-  current: '◷',
-  future: '·',
-  na: '—',
-}
 
 type RentalStatusFilter = 'rented' | 'vacant' | 'owner-use' | 'all'
 type PaymentFilter = 'all' | 'overdue' | 'ok'
@@ -221,12 +211,12 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
     const color = STATUS_TEXT[status] ?? 'text-slate-600'
     let content = '·'
     if (status === 'na') content = '—'
-    else if (status === 'paid') content = `${STATUS_ICON[status]} ${received > 0 ? euro(received) : ''}`
-    else if (status === 'partial') content = `${STATUS_ICON[status]} ${euro(received)}`
-    else if (status === 'overdue') content = `${STATUS_ICON[status]} Retraso`
-    else if (status === 'overpaid') content = `${STATUS_ICON[status]} ${euro(received)}`
-    else if (status === 'rent-change') content = `${STATUS_ICON[status]} Cambio`
-    else if (status === 'current') content = `${STATUS_ICON[status]} ${received > 0 ? euro(received) : 'En curso'}`
+    else if (status === 'paid') content = `${meta.icon} ${received > 0 ? euro(received) : ''}`
+    else if (status === 'partial') content = `${meta.icon} ${euro(received)}`
+    else if (status === 'overdue') content = `${meta.icon} Retraso`
+    else if (status === 'overpaid') content = `${meta.icon} ${euro(received)}`
+    else if (status === 'rent-change') content = `${meta.icon} Cambio`
+    else if (status === 'current') content = `${meta.icon} ${received > 0 ? euro(received) : 'En curso'}`
     return (
       <td
         key={month}
