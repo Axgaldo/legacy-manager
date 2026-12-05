@@ -61,6 +61,16 @@ describe('groupProperties', () => {
     expect(groups.find((group) => group.label === 'Gabriel')?.items).toHaveLength(2)
   })
 
+  it('agrupa por provincia alfabéticamente', () => {
+    const groups = groupProperties([
+      property({ id: '1', province: 'Sevilla' }),
+      property({ id: '2', province: 'Madrid' }),
+      property({ id: '3', province: 'Sevilla' }),
+    ], 'province')
+    expect(groups.map((group) => group.label)).toEqual(['Madrid', 'Sevilla'])
+    expect(groups.find((group) => group.label === 'Sevilla')?.items).toHaveLength(2)
+  })
+
   it('sin agrupar devuelve un único grupo', () => {
     const groups = groupProperties([property()], 'none')
     expect(groups).toHaveLength(1)

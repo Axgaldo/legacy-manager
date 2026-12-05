@@ -40,7 +40,7 @@ function readPropertyListStored(): { groupBy: PropertyGroupBy; sortBy: PropertyS
     const raw = window.localStorage.getItem(PROPERTY_LIST_STORAGE_KEY)
     const parsed = raw ? JSON.parse(raw) as { groupBy?: string; sortBy?: string } : {}
     return {
-      groupBy: parsed.groupBy === 'type' || parsed.groupBy === 'owner' ? parsed.groupBy : 'none',
+      groupBy: parsed.groupBy === 'type' || parsed.groupBy === 'owner' || parsed.groupBy === 'province' ? parsed.groupBy : 'none',
       sortBy: parsed.sortBy === 'name-desc' ? 'name-desc' : 'name-asc',
     }
   } catch {
@@ -55,6 +55,7 @@ function parseTypeParam(value: string | null): PropertyType | null {
 function parseGroupParam(value: string | null): PropertyGroupBy | null {
   if (value === 'tipo') return 'type'
   if (value === 'propietario') return 'owner'
+  if (value === 'provincia') return 'province'
   if (value === 'ninguno') return 'none'
   return null
 }
@@ -98,6 +99,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   // Filters & Search
   const [statusFilter, setStatusFilter] = useState<'all' | PropertyStatus>('all')
   const [ownerFilter, setOwnerFilter] = useState(() => searchParams.get('propietario') ?? 'all')
+  const [provinceFilter, setProvinceFilter] = useState(() => searchParams.get('provincia') ?? 'all')
   const [typeFilter, setTypeFilter] = useState<'all' | PropertyType>(
     () => parseTypeParam(searchParams.get('tipo')) ?? 'all',
   )
@@ -114,11 +116,13 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     if (overview !== 'properties') return
     const next = new URLSearchParams(searchParams)
     if (groupBy === 'none') next.delete('agrupar')
-    else next.set('agrupar', groupBy === 'type' ? 'tipo' : 'propietario')
+    else next.set('agrupar', groupBy === 'type' ? 'tipo' : groupBy === 'province' ? 'provincia' : 'propietario')
     if (sortBy === 'name-asc') next.delete('orden')
     else next.set('orden', 'nombre-desc')
     if (ownerFilter === 'all') next.delete('propietario')
     else next.set('propietario', ownerFilter)
+    if (provinceFilter === 'all') next.delete('provincia')
+    else next.set('provincia', provinceFilter)
     if (typeFilter === 'all') next.delete('tipo')
     else next.set('tipo', typeFilter)
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
@@ -127,7 +131,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     } catch {
       // Sin localStorage se sigue usando la URL.
     }
-  }, [overview, groupBy, sortBy, ownerFilter, typeFilter, searchParams, setSearchParams])
+  }, [overview, groupBy, sortBy, ownerFilter, provinceFilter, typeFilter, searchParams, setSearchParams])
 
   useEffect(() => {
     const unsubscribe = subscribeToProperties(
@@ -172,6 +176,24 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       setTypeFilter('all')
     }
   }, [loading, typeOptions, typeFilter])
+
+  const provinceOptions = useMemo(() => {
+    const counts = new Map<string, number>()
+    properties.forEach((property) => {
+      const province = property.province?.trim() || 'Sin provincia'
+      counts.set(province, (counts.get(province) ?? 0) + 1)
+    })
+    return Array.from(counts.entries())
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => a.value.localeCompare(b.value, 'es'))
+  }, [properties])
+
+  useEffect(() => {
+    if (loading) return
+    if (provinceFilter !== 'all' && !provinceOptions.some((option) => option.value === provinceFilter)) {
+      setProvinceFilter('all')
+    }
+  }, [loading, provinceOptions, provinceFilter])
 
   useEffect(() => {
     return subscribeToPaymentsThroughYear(new Date().getFullYear(), setRentPayments, (error) => {
@@ -296,18 +318,21 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       const matchesType = typeFilter === 'all' || p.type === typeFilter
       const ownerName = resolveName(p.ownerId, p.owner)
       const matchesOwner = ownerFilter === 'all' || ownerName === ownerFilter
+      const province = p.province?.trim() || 'Sin provincia'
+      const matchesProvince = provinceFilter === 'all' || province === provinceFilter
       const query = searchQuery.toLowerCase().trim()
       const matchesSearch =
         !query ||
         p.name.toLowerCase().includes(query) ||
         p.address.toLowerCase().includes(query) ||
         p.city.toLowerCase().includes(query) ||
+        province.toLowerCase().includes(query) ||
         tenantNamesFor(p).some((tenantName) => tenantName.toLowerCase().includes(query)) ||
         ownerName.toLowerCase().includes(query)
 
-      return matchesStatus && matchesType && matchesOwner && matchesSearch
+      return matchesStatus && matchesType && matchesOwner && matchesProvince && matchesSearch
     })
-  }, [properties, statusFilter, typeFilter, ownerFilter, searchQuery, tenantNamesFor, resolveName])
+  }, [properties, statusFilter, typeFilter, ownerFilter, provinceFilter, searchQuery, tenantNamesFor, resolveName])
 
   const sortedProperties = useMemo(
     () => sortProperties(filteredProperties, sortBy),
@@ -516,6 +541,37 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </div>
         )}
 
+        {/* Provincia Filter: solo las provincias en uso */}
+        {provinceOptions.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+            <span className="shrink-0 text-[11px] font-bold uppercase text-slate-500">Provincia:</span>
+            <button
+              onClick={() => setProvinceFilter('all')}
+              className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+                provinceFilter === 'all'
+                  ? 'bg-teal-700 text-white shadow-xs'
+                  : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              Todas ({properties.length})
+            </button>
+            {provinceOptions.map(({ value, count }) => (
+              <button
+                key={value}
+                onClick={() => setProvinceFilter(value)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition ${
+                  provinceFilter === value
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <span>📍 {value}</span>
+                <span className="opacity-75">({count})</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-col desktop:flex-row desktop:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 bg-slate-800/60 rounded-xl max-w-fit">
           <button
@@ -593,6 +649,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
             <option value="none">Agrupar: sin agrupar</option>
             <option value="type">Agrupar: tipo de inmueble</option>
             <option value="owner">Agrupar: propietario</option>
+            <option value="province">Agrupar: provincia</option>
           </select>
           <select
             value={sortBy}

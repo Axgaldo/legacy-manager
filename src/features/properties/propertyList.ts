@@ -1,6 +1,6 @@
 import type { Property, PropertyType } from '@/types'
 
-export type PropertyGroupBy = 'none' | 'type' | 'owner'
+export type PropertyGroupBy = 'none' | 'type' | 'owner' | 'province'
 export type PropertySortBy = 'name-asc' | 'name-desc'
 
 export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
@@ -58,7 +58,11 @@ export function groupProperties(
 
   const groups = new Map<string, Property[]>()
   properties.forEach((property) => {
-    const key = groupBy === 'type' ? property.type : propertyOwner(property, resolveOwner)
+    const key = groupBy === 'type'
+      ? property.type
+      : groupBy === 'owner'
+        ? propertyOwner(property, resolveOwner)
+        : (property.province?.trim() || 'Sin provincia')
     const list = groups.get(key) ?? []
     list.push(property)
     groups.set(key, list)
@@ -67,6 +71,9 @@ export function groupProperties(
   const result = Array.from(groups.entries()).map(([key, items]) => {
     if (groupBy === 'owner') {
       return { key, label: key, icon: '👤', items }
+    }
+    if (groupBy === 'province') {
+      return { key, label: key, icon: '📍', items }
     }
     const type = key as PropertyType
     return {
