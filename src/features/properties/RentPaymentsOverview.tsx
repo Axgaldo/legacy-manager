@@ -132,7 +132,7 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
     () => new Map(payments.map((payment) => [`${payment.propertyId}_${payment.month}`, payment])),
     [payments],
   )
-  const dueMonths = year < currentYear ? 12 : year === currentYear ? currentMonth : 0
+  const dueMonths = year < currentYear ? 12 : year === currentYear ? currentMonth - 1 : 0
 
   const arrearsByProperty = useMemo(() => {
     const result = new Map<string, boolean>()
@@ -300,7 +300,9 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
           {sortedProperties.map((property) => {
             const linked = linkedPropertyFor(property)
             const isOwnerUse = property.status === 'owner-use'
-            if (isOwnerUse || property.linkedPropertyId) {
+            const hasRent = MONTHS.some((_, index) => rentAmountForMonth(property, year, index + 1) > 0)
+            const isLinked = Boolean(property.linkedPropertyId) && !hasRent
+            if (isOwnerUse || isLinked) {
               return (
                 <tr key={property.id} className="bg-slate-950/30">
                   <th className="sticky left-0 bg-slate-900 px-4 py-3 text-left font-medium text-slate-200">
@@ -310,7 +312,7 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
                   <td colSpan={MONTHS.length} className="px-4 py-3">
                     <span className="flex flex-wrap items-center gap-2">
                       {isOwnerUse && <span className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-teal-200">🏠 Uso propio</span>}
-                      {property.linkedPropertyId && (
+                      {isLinked && (
                         <Link to={linked ? `/inmuebles/${propertySlug(linked, properties)}` : '/inmuebles'} className="rounded-full border border-teal-800 bg-teal-950/50 px-2.5 py-1 text-[11px] font-semibold text-teal-200 hover:border-teal-600 hover:text-teal-100">
                           🔗 Asociado a {linked?.name ?? 'inmueble'}
                         </Link>
