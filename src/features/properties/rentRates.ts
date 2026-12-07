@@ -16,7 +16,21 @@ export function rentAmountForMonth(property: Property, year: number, month: numb
   return rates[0]?.amount ?? property.monthlyRent
 }
 
+/**
+ * Un inmueble vinculado a otro no tiene alquiler propio: su renta se gestiona
+ * en el inmueble principal. El vínculo solo se guarda cuando la renta actual
+ * es 0, así que esta comprobación evita generar cobros, atrasos y facturas
+ * duplicadas en garajes, trasteros o partes del inmueble principal.
+ */
+export function isLinkedWithoutRent(property: Property, reference: Date = new Date()): boolean {
+  if (!property.linkedPropertyId) return false
+  return rentAmountForMonth(property, reference.getFullYear(), reference.getMonth() + 1) === 0
+}
+
 export function isRentApplicableForMonth(property: Property, year: number, month: number): boolean {
+  // El alquiler de un inmueble asociado vive en el principal: no aplica aquí
+  // aunque tenga rentStartMonth o cobros antiguos registrados.
+  if (isLinkedWithoutRent(property)) return false
   if (!property.rentStartMonth) return true
   return `${year}-${String(month).padStart(2, '0')}` >= property.rentStartMonth
 }

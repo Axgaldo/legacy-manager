@@ -12,7 +12,7 @@ import PropertyModal from './PropertyModal'
 import PropertyExpensesOverview from './PropertyExpensesOverview'
 import RentPaymentsOverview from './RentPaymentsOverview'
 import TaxOverview from './TaxOverview'
-import { isRentApplicableForMonth, rentAmountForMonth } from './rentRates'
+import { isLinkedWithoutRent, isRentApplicableForMonth, rentAmountForMonth } from './rentRates'
 import { RENT_STATUS_META, resolveAutoRentStatus, resolveRentStatus } from './rentPaymentStatus'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { propertySlug } from '@/utils/slugs'
@@ -50,7 +50,7 @@ function PropertyRentValue({
   if (property.status === 'owner-use') {
     return <span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-teal-200">🏠 Uso propio</span>
   }
-  if (property.linkedPropertyId && rent === 0) {
+  if (isLinkedWithoutRent(property, new Date(year, month - 1, 1))) {
     return linked
       ? <Link to={`/inmuebles/${propertySlug(linked, properties)}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} className="truncate text-right text-[11px] font-semibold text-teal-300 hover:text-teal-200" title={linked.name}>🔗 Asociado a {linked.name}</Link>
       : <span className="text-[11px] font-semibold text-teal-300">🔗 Asociado a inmueble</span>
@@ -139,8 +139,7 @@ function PropertyRow({
 }) {
   const money = useMoney()
   const linked = property.linkedPropertyId ? properties.find((item) => item.id === property.linkedPropertyId) : undefined
-  const rent = rentAmountForMonth(property, today.getFullYear(), today.getMonth() + 1)
-  const isSpecial = property.status === 'owner-use' || Boolean(property.linkedPropertyId && rent === 0)
+  const isSpecial = property.status === 'owner-use' || isLinkedWithoutRent(property, today)
   const lastMonth = lastMonthRentSummary(property, paymentByPropertyMonth, today)
 
   return (
@@ -420,7 +419,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const paymentStatusByProperty = useMemo(() => {
     const result = new Map<string, { collected: number; currentPaid: boolean; currentApplicable: boolean; arrearsCount: number; arrearsAmount: number }>()
     properties.forEach((property) => {
-      if (property.status === 'owner-use') {
+      if (property.status === 'owner-use' || isLinkedWithoutRent(property, today)) {
         result.set(property.id, { collected: 0, currentPaid: false, currentApplicable: false, arrearsCount: 0, arrearsAmount: 0 })
         return
       }
@@ -455,7 +454,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       })
     })
     return result
-  }, [properties, rentPayments, currentYear, currentMonth])
+  }, [properties, rentPayments, currentYear, currentMonth, today])
 
   const currentMonthSummary = useMemo(() => {
     const rented = properties.filter((property) => property.status === 'rented')
@@ -1012,6 +1011,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
 
                 {(() => {
                   const paymentStatus = paymentStatusByProperty.get(prop.id)
+                  if (isLinkedWithoutRent(prop, today)) return <div className="mt-2 rounded-lg border border-teal-900 bg-teal-950/40 px-3 py-2 text-xs text-teal-200">🔗 Cobros y atrasos gestionados en el inmueble asociado</div>
                   if (paymentStatus?.arrearsCount) return <div className="mt-2 rounded-lg border border-red-900 bg-red-950/50 px-3 py-2 text-xs text-red-200"><strong>⚠ ATRASOS · {paymentStatus.arrearsCount} mes(es)</strong><span className="ml-2">{money.formatEuro(paymentStatus.arrearsAmount)} pendiente</span></div>
                   if (prop.status !== 'rented') return null
                   if (paymentStatus && !paymentStatus.currentApplicable) return <div className="mt-2 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">Alquiler no iniciado hasta {prop.rentStartMonth}</div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Property } from '@/types'
-import { isRentApplicableForMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
+import { isLinkedWithoutRent, isRentApplicableForMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
 
 function property(overrides: Partial<Property> = {}): Property {
   return {
@@ -75,6 +75,21 @@ describe('isRentApplicableForMonth', () => {
     expect(isRentApplicableForMonth(p, 2026, 2)).toBe(false)
     expect(isRentApplicableForMonth(p, 2026, 3)).toBe(true)
     expect(isRentApplicableForMonth(p, 2026, 11)).toBe(true)
+  })
+
+  it('un inmueble asociado sin renta propia no genera alquiler en ningún mes', () => {
+    const linked = property({ linkedPropertyId: 'principal', monthlyRent: 0 })
+    expect(isRentApplicableForMonth(linked, 2024, 1)).toBe(false)
+    expect(isRentApplicableForMonth(linked, 2026, 12)).toBe(false)
+  })
+})
+
+describe('isLinkedWithoutRent', () => {
+  it('solo aplica a inmuebles vinculados cuya renta actual es 0', () => {
+    const reference = new Date(2026, 5, 15)
+    expect(isLinkedWithoutRent(property({ linkedPropertyId: 'principal', monthlyRent: 0 }), reference)).toBe(true)
+    expect(isLinkedWithoutRent(property({ linkedPropertyId: 'principal', monthlyRent: 300 }), reference)).toBe(false)
+    expect(isLinkedWithoutRent(property({ monthlyRent: 0 }), reference)).toBe(false)
   })
 })
 

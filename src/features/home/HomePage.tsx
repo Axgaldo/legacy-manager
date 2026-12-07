@@ -7,7 +7,7 @@ import { subscribeToYearExpenses } from '@/features/properties/expensesService'
 import { subscribeToAllRecurringExpenseOccurrences, subscribeToAllRecurringExpenseSchedules } from '@/features/properties/recurringExpensesService'
 import { subscribeToAllContracts } from '@/features/properties/contractsService'
 import { buildPropertyReminders } from '@/features/properties/propertyReminders'
-import { isRentApplicableForMonth, rentAmountForMonth } from '@/features/properties/rentRates'
+import { isLinkedWithoutRent, isRentApplicableForMonth, rentAmountForMonth } from '@/features/properties/rentRates'
 import { isScheduleDueInMonth, occurrenceIdFor, recurringMonthlyAverage } from '@/features/properties/recurringExpensesLogic'
 import { subscribeToAssets } from '@/features/collections/assetsService'
 import { COLLECTIONS, categoryCollection, getCategoryInfo, matchesCollection } from '@/features/collections/assetCategories'
@@ -118,9 +118,21 @@ export default function HomePage() {
     [properties, contracts, todayKey],
   )
 
+  // Los inmuebles asociados sin renta propia no cuentan cobros ni atrasos: su
+  // alquiler vive en el inmueble principal.
+  const rentReference = useMemo(() => new Date(year, month - 1, 1), [year, month])
+  const rentPropertyById = useMemo(() => new Map(properties.map((property) => [property.id, property])), [properties])
+  const rentPayments = useMemo(
+    () => payments.filter((payment) => {
+      const property = rentPropertyById.get(payment.propertyId)
+      return !property || !isLinkedWithoutRent(property, rentReference)
+    }),
+    [payments, rentPropertyById, rentReference],
+  )
+
   const paymentByPropertyMonth = useMemo(
-    () => new Map(payments.map((payment) => [`${payment.propertyId}_${payment.month}`, payment])),
-    [payments],
+    () => new Map(rentPayments.map((payment) => [`${payment.propertyId}_${payment.month}`, payment])),
+    [rentPayments],
   )
   const occurrenceById = useMemo(
     () => new Map(occurrences.map((item) => [item.id, item])),
@@ -189,7 +201,7 @@ export default function HomePage() {
       patch(mark)
       marks.set(day, mark)
     }
-    payments.forEach((payment) => {
+    rentPayments.forEach((payment) => {
       const received = payment.receivedAmount ?? (payment.isPaid ? payment.amount : 0)
       if (received <= 0 || !payment.paidAt) return
       if (payment.paidAt.slice(0, 7) !== `${year}-${pad2(month)}`) return
@@ -207,11 +219,11 @@ export default function HomePage() {
       bump(item.day, (mark) => { mark.pendingExpenses += 1 })
     })
     return marks
-  }, [payments, monthOneOffExpenses, monthRecurring, year, month])
+  }, [rentPayments, monthOneOffExpenses, monthRecurring, year, month])
 
   /** Cobros vs gastos de cada mes transcurrido del año. */
   const chartData = useMemo(() => Array.from({ length: month }, (_, index) => index + 1).map((chartMonth) => {
-    const collected = payments
+    const collected = rentPayments
       .filter((payment) => payment.month === chartMonth)
       .reduce((total, payment) => total + (payment.receivedAmount ?? (payment.isPaid ? payment.amount : 0)), 0)
     const oneOff = expenses
@@ -221,7 +233,7 @@ export default function HomePage() {
       .filter((schedule) => isScheduleDueInMonth(schedule, year, chartMonth))
       .reduce((total, schedule) => total + (occurrenceById.get(occurrenceIdFor(schedule.id, year, chartMonth))?.amount ?? schedule.amount), 0)
     return { month: chartMonth, collected, expenses: oneOff + recurring }
-  }), [payments, expenses, schedules, occurrenceById, year, month])
+  }), [rentPayments, expenses, schedules, occurrenceById, year, month])
 
   const chartMax = Math.max(1, ...chartData.map((point) => Math.max(point.collected, point.expenses)))
   const yearCollected = chartData.reduce((total, point) => total + point.collected, 0)

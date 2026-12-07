@@ -7,7 +7,7 @@ import { subscribeToPropertyExpenses, addExpense, deleteExpense, updateExpenseSt
 import { subscribeToRecurringExpenseOccurrences, subscribeToRecurringExpenseSchedules } from './recurringExpensesService'
 import { recurringMonthlyAverageForProperty } from './recurringExpensesLogic'
 import { subscribeToPropertyContracts } from './contractsService'
-import { isRentApplicableForMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
+import { isLinkedWithoutRent, isRentApplicableForMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
 import { updateProperty } from './propertiesService'
 import { EXPENSE_CATEGORIES } from './expenseCategories'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -432,6 +432,7 @@ export default function PropertyDetailPage() {
     ? allProperties.find((item) => item.id === property.linkedPropertyId)
     : undefined
   const currentRent = rentAmountForMonth(property, today.getFullYear(), today.getMonth() + 1)
+  const linkedWithoutRent = isLinkedWithoutRent(property, today)
 
   return (
     <div className="space-y-6">
@@ -512,7 +513,7 @@ export default function PropertyDetailPage() {
             <p className="text-[10px] uppercase font-bold text-slate-400">Renta Mensual</p>
             {property.status === 'owner-use' ? (
               <span className="mt-1 inline-flex rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-sm font-bold text-teal-200">🏠 Uso propio</span>
-            ) : property.linkedPropertyId && currentRent === 0 ? (
+            ) : linkedWithoutRent ? (
               linkedProperty ? (
                 <Link to={`/inmuebles/${propertySlug(linkedProperty, allProperties)}`} className="mt-1 inline-flex max-w-[18rem] truncate rounded-md border border-teal-800 bg-teal-950/50 px-2.5 py-1 text-sm font-bold text-teal-200 hover:border-teal-600 hover:text-teal-100" title={linkedProperty.name}>
                   🔗 Asociado a {linkedProperty.name}
@@ -602,6 +603,19 @@ export default function PropertyDetailPage() {
 
       {/* ─── TAB 1: COBROS MENSUALES ─────────────────────────────────────── */}
       {activeTab === 'payments' && (
+        linkedWithoutRent ? (
+          <div className="rounded-2xl border border-teal-800 bg-teal-950/30 p-6 shadow-xs">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-teal-300">Control mensual de cobros</p>
+            <p className="mt-2 text-lg font-bold text-teal-200">
+              {linkedProperty
+                ? <Link to={`/inmuebles/${propertySlug(linkedProperty, allProperties)}`} className="hover:text-teal-100">🔗 Asociado a {linkedProperty.name}</Link>
+                : '🔗 Asociado a inmueble'}
+            </p>
+            <p className="mt-2 max-w-2xl text-sm text-slate-400">
+              Este inmueble no tiene alquiler propio: los cobros, atrasos y facturas de renta se gestionan en el inmueble principal. Aquí no se registran meses ni pagos.
+            </p>
+          </div>
+        ) : (
         <div className="space-y-5 animate-in fade-in duration-150">
           {/* Year selector & Quick stats */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-slate-900 border border-slate-800">
@@ -831,6 +845,7 @@ export default function PropertyDetailPage() {
             </table>
           </div>
         </div>
+        )
       )}
 
       {/* ─── TAB 2: GASTOS PUNTUALES ────────────────────────────────────── */}
@@ -853,7 +868,7 @@ export default function PropertyDetailPage() {
       {activeTab === 'annual' && property && (
         <AnnualComparison
           property={property}
-          payments={annualPayments}
+          payments={linkedWithoutRent ? [] : annualPayments}
           expenses={expenses}
           schedules={recurringSchedules}
           occurrences={annualOccurrences}

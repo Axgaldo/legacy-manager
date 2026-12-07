@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Property, PropertyType, RentPayment } from '@/types'
 import { subscribeToAllYearPayments } from './paymentsService'
-import { isRentApplicableForMonth, rentAmountForMonth } from './rentRates'
+import { isLinkedWithoutRent, isRentApplicableForMonth, rentAmountForMonth } from './rentRates'
 import { propertySlug } from '@/utils/slugs'
 import { RENT_STATUS_META, resolveAutoRentStatus, resolveRentStatus } from './rentPaymentStatus'
 import { useMoney } from '@/features/privacy/money'
@@ -322,8 +322,7 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
           {sortedProperties.map((property) => {
             const linked = linkedPropertyFor(property)
             const isOwnerUse = property.status === 'owner-use'
-            const hasRent = MONTHS.some((_, index) => rentAmountForMonth(property, year, index + 1) > 0)
-            const isLinked = Boolean(property.linkedPropertyId) && !hasRent
+            const isLinked = isLinkedWithoutRent(property, now)
             if (isOwnerUse || isLinked) {
               return (
                 <tr key={property.id} className="bg-slate-950/30">
@@ -355,7 +354,7 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
             )
           })}
         </tbody>
-        {sortedProperties.length > 0 && <tfoot><tr className="border-t border-slate-700 bg-slate-950/50 font-semibold text-slate-300"><th className="sticky left-0 bg-slate-950 px-4 py-3 text-left">Total recibido</th>{MONTHS.map((_, index) => { const total = sortedProperties.reduce((sum, property) => { const payment = paymentByPropertyMonth.get(`${property.id}_${index + 1}`); return sum + (payment?.receivedAmount ?? (payment?.isPaid ? payment.amount : 0)) }, 0); return <td key={index} className="px-2 py-3 text-center tabular-nums">{total ? euro(total) : '—'}</td> })}</tr></tfoot>}
+        {sortedProperties.length > 0 && <tfoot><tr className="border-t border-slate-700 bg-slate-950/50 font-semibold text-slate-300"><th className="sticky left-0 bg-slate-950 px-4 py-3 text-left">Total recibido</th>{MONTHS.map((_, index) => { const total = sortedProperties.reduce((sum, property) => { if (property.status === 'owner-use' || isLinkedWithoutRent(property, now)) return sum; const payment = paymentByPropertyMonth.get(`${property.id}_${index + 1}`); return sum + (payment?.receivedAmount ?? (payment?.isPaid ? payment.amount : 0)) }, 0); return <td key={index} className="px-2 py-3 text-center tabular-nums">{total ? euro(total) : '—'}</td> })}</tr></tfoot>}
       </table>
       {properties.length === 0 && <p className="p-8 text-center text-sm text-slate-400">No hay inmuebles registrados.</p>}
       {properties.length > 0 && sortedProperties.length === 0 && <p className="p-8 text-center text-sm text-slate-400">No hay inmuebles con estos filtros.</p>}
