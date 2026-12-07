@@ -35,6 +35,18 @@ export function isRentApplicableForMonth(property: Property, year: number, month
   return `${year}-${String(month).padStart(2, '0')}` >= property.rentStartMonth
 }
 
+/**
+ * Mes en el que se aplicó un cambio de renta. El primer tramo del historial es
+ * la renta inicial (o la base heredada), no un cambio; por eso solo se marcan
+ * los tramos posteriores.
+ */
+export function isRentChangeMonth(property: Property, year: number, month: number): boolean {
+  const period = `${year}-${String(month).padStart(2, '0')}`
+  const rates = normalizeRentHistory(property.rentHistory ?? [])
+  if (rates.length < 2) return false
+  return rates.slice(1).some((rate) => rate.effectiveFrom === period)
+}
+
 export function normalizeRentHistory(rates: RentRate[]): RentRate[] {
   const byMonth = new Map<string, RentRate>()
   rates.forEach((rate) => {

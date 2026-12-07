@@ -227,8 +227,7 @@ export default function RentPaymentsOverview({ properties }: { properties: Prope
     const received = applicable ? payment?.receivedAmount ?? (payment?.isPaid ? payment.amount : 0) : 0
     const isFuture = year > currentYear || (year === currentYear && month > currentMonth)
     const isCurrent = year === currentYear && month === currentMonth
-    const rentChanged = property.rentHistory?.some((rate) => rate.effectiveFrom === `${year}-${String(month).padStart(2, '0')}`) ?? false
-    const status = resolveRentStatus(payment?.manualStatus, resolveAutoRentStatus({ rentApplicable: applicable, received, due, isFuture, isCurrent, rentChanged }))
+    const status = resolveRentStatus(payment?.manualStatus, resolveAutoRentStatus({ rentApplicable: applicable, received, due, isFuture, isCurrent }))
     const meta = RENT_STATUS_META[status]
     const color = STATUS_TEXT[status] ?? 'text-slate-600'
     let content = '·'

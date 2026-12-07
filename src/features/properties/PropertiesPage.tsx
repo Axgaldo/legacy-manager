@@ -133,14 +133,12 @@ function lastMonthRentSummary(
   const applicable = isRentApplicableForMonth(property, year, month)
   const due = rentAmountForMonth(property, year, month)
   const received = applicable ? receivedForPayment(payment, due) : 0
-  const rentChanged = property.rentHistory?.some((rate) => rate.effectiveFrom === `${year}-${String(month).padStart(2, '0')}`) ?? false
   const status = resolveRentStatus(payment?.manualStatus, resolveAutoRentStatus({
     rentApplicable: applicable,
     received,
     due,
     isFuture: false,
     isCurrent: false,
-    rentChanged,
   }))
   const rawLabel = previous.toLocaleDateString('es-ES', { month: 'short', year: 'numeric' })
   return {

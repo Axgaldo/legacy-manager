@@ -7,7 +7,7 @@ import { subscribeToPropertyExpenses, addExpense, deleteExpense, updateExpenseSt
 import { subscribeToRecurringExpenseOccurrences, subscribeToRecurringExpenseSchedules } from './recurringExpensesService'
 import { recurringMonthlyAverageForProperty } from './recurringExpensesLogic'
 import { subscribeToPropertyContracts } from './contractsService'
-import { isLinkedWithoutRent, isRentApplicableForMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
+import { isLinkedWithoutRent, isRentApplicableForMonth, isRentChangeMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
 import { receivedForPayment } from './propertyPayments'
 import { updateProperty } from './propertiesService'
 import { EXPENSE_CATEGORIES } from './expenseCategories'
@@ -330,7 +330,8 @@ export default function PropertyDetailPage() {
     const legacyStart = '1900-01'
     const previous = existingHistory.length ? existingHistory : property.monthlyRent !== undefined ? [{ effectiveFrom: legacyStart, amount: property.monthlyRent }] : []
     await updateProperty(property.id, { rentHistory: normalizeRentHistory([...previous, { effectiveFrom, amount }]) })
-    // The new rent is an estimate: let the automatic "Cambio de renta" colour take over.
+    // El color sigue reflejando el cobro; el cambio de renta se marca aparte
+    // con una etiqueta azul. Si había un estado manual, vuelve al automático.
     if (paymentsByMonth.has(rentEditMonth)) {
       await updateRentPaymentMeta(property.id, selectedYear, rentEditMonth, amount, { manualStatus: 'auto' })
     }
@@ -673,23 +674,24 @@ export default function PropertyDetailPage() {
                   const invoiceIssued = rentApplicable && Boolean(payment?.invoiceIssued)
                   const amount = rentApplicable ? rentAmountForMonth(property, selectedYear, monthNum) : 0
                   const received = rentApplicable ? receivedForPayment(payment, amount) : 0
-                  const rentChanged = rentApplicable && (property.rentHistory?.some((rate) => rate.effectiveFrom === `${selectedYear}-${String(monthNum).padStart(2, '0')}`) ?? false)
+                  const rentChanged = rentApplicable && isRentChangeMonth(property, selectedYear, monthNum)
                   const isCurrentMonth = selectedYear === currentYear && monthNum === currentMonth
                   const isFutureMonth = selectedYear > currentYear || (selectedYear === currentYear && monthNum > currentMonth)
-                  const autoStatus = resolveAutoRentStatus({ rentApplicable, received, due: amount, isFuture: isFutureMonth, isCurrent: isCurrentMonth, rentChanged })
+                  const autoStatus = resolveAutoRentStatus({ rentApplicable, received, due: amount, isFuture: isFutureMonth, isCurrent: isCurrentMonth })
                   const status = resolveRentStatus(payment?.manualStatus, autoStatus)
                   const isOverdue = status === 'overdue'
+                  const isPartial = status === 'partial'
                   const statusMeta = RENT_STATUS_META[status]
                   const manualStatus: RentPaymentManualStatus = payment?.manualStatus ?? 'auto'
                   const showWarning = payment?.showWarning !== false
-                  const warningActive = rentApplicable && amount > 0 && !isFutureMonth && !(rentChanged && received <= 0) && received !== amount
+                  const warningActive = rentApplicable && amount > 0 && !isFutureMonth && received !== amount
                   const warningIsExcess = received > amount
 
                   return (
                     <tr
                       key={monthNum}
                       className={`transition ${
-                        !rentApplicable ? 'bg-slate-950/50' : isPaid ? 'bg-emerald-950/25 hover:bg-emerald-950/40' : isOverdue ? 'bg-red-950/35 hover:bg-red-950/55' : isCurrentMonth ? 'bg-amber-950/25 hover:bg-amber-950/40' : 'hover:bg-slate-800/60'
+                        !rentApplicable ? 'bg-slate-950/50' : isPaid ? 'bg-emerald-950/25 hover:bg-emerald-950/40' : isOverdue || isPartial ? 'bg-red-950/35 hover:bg-red-950/55' : isCurrentMonth ? 'bg-amber-950/25 hover:bg-amber-950/40' : 'hover:bg-slate-800/60'
                       }`}
                     >
                       {/* Mes */}
@@ -703,11 +705,6 @@ export default function PropertyDetailPage() {
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-baseline gap-1.5">
                               <span className={`text-sm font-bold ${statusMeta.text}`}>{formatEuro(amount)}</span>
-                              {rentChanged && (
-                                <span className="rounded-full border border-sky-800 bg-sky-950/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-300">
-                                  Estimada
-                                </span>
-                              )}
                             </div>
                             <div className="flex items-center gap-1">
                               <ReceivedAmountInput
@@ -786,6 +783,11 @@ export default function PropertyDetailPage() {
                                 <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} />
                                 {statusMeta.icon} {statusMeta.label}
                               </span>
+                              {rentChanged && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-sky-800 bg-sky-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                                  ↻ Cambio de renta
+                                </span>
+                              )}
                               {warningActive && showWarning && (
                                 <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${warningIsExcess ? 'border-amber-800 bg-amber-950/60 text-amber-300' : 'border-red-800 bg-red-950/60 text-red-300'}`}>
                                   {warningIsExcess ? `Exceso ${formatEuro(received - amount)}` : `Faltan ${formatEuro(amount - received)}`}

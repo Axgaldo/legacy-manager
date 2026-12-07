@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Property } from '@/types'
-import { isLinkedWithoutRent, isRentApplicableForMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
+import { isLinkedWithoutRent, isRentApplicableForMonth, isRentChangeMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
 
 function property(overrides: Partial<Property> = {}): Property {
   return {
@@ -81,6 +81,25 @@ describe('isRentApplicableForMonth', () => {
     const linked = property({ linkedPropertyId: 'principal', monthlyRent: 0 })
     expect(isRentApplicableForMonth(linked, 2024, 1)).toBe(false)
     expect(isRentApplicableForMonth(linked, 2026, 12)).toBe(false)
+  })
+})
+
+describe('isRentChangeMonth', () => {
+  it('detecta el cambio, pero no la renta inicial', () => {
+    const p = property({
+      rentHistory: [
+        { effectiveFrom: '2026-01', amount: 700 },
+        { effectiveFrom: '2026-07', amount: 750 },
+      ],
+    })
+    expect(isRentChangeMonth(p, 2026, 1)).toBe(false)
+    expect(isRentChangeMonth(p, 2026, 7)).toBe(true)
+    expect(isRentChangeMonth(p, 2026, 6)).toBe(false)
+  })
+
+  it('no marca nada si solo existe la renta inicial', () => {
+    const p = property({ rentHistory: [{ effectiveFrom: '2026-01', amount: 700 }] })
+    expect(isRentChangeMonth(p, 2026, 1)).toBe(false)
   })
 })
 

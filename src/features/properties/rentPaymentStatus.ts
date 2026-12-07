@@ -92,17 +92,16 @@ export function resolveAutoRentStatus({
   due,
   isFuture,
   isCurrent,
-  rentChanged,
 }: {
   rentApplicable: boolean
   received: number
   due: number
   isFuture: boolean
   isCurrent: boolean
-  rentChanged: boolean
 }): RentPaymentDisplayStatus {
   if (!rentApplicable || due <= 0) return 'na'
-  if (rentChanged && received <= 0) return 'rent-change'
+  // El color siempre refleja el cobro. Un cambio de renta se marca aparte con
+  // una etiqueta azul, sin ocultar que el mes sigue pendiente o atrasado.
   if (received <= 0) return isFuture ? 'future' : isCurrent ? 'current' : 'overdue'
   if (received < due) return 'partial'
   if (received > due) return 'overpaid'
