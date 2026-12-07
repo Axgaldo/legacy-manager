@@ -246,6 +246,7 @@ function PropertyRow({
   )
 }
 type PropertyView = 'grid' | 'list'
+type PropertyFilterFacet = 'status' | 'owner' | 'type' | 'province' | 'payment'
 export type PropertiesTab = 'properties' | 'rentals' | 'expenses' | 'fiscal' | 'tenants'
 
 const PROPERTY_LIST_STORAGE_KEY = 'legacy-manager:inmuebles:lista'
@@ -303,6 +304,14 @@ function parsePaymentFilterParam(value: string | null): PropertyPaymentFilter | 
   return null
 }
 
+function parseStatusParam(value: string | null): 'all' | PropertyStatus | null {
+  if (value === 'todos') return 'all'
+  if (value === 'alquilados') return 'rented'
+  if (value === 'vacios') return 'vacant'
+  if (value === 'propio') return 'owner-use'
+  return null
+}
+
 function parseViewParam(value: string | null): PropertyView | null {
   if (value === 'lista') return 'list'
   if (value === 'cuadricula') return 'grid'
@@ -340,7 +349,14 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const [isDeleting, setIsDeleting] = useState(false)
 
   // Filters & Search
-  const [statusFilter, setStatusFilter] = useState<'all' | PropertyStatus>('all')
+  // Alquilados es el modo por defecto. El estado vive en la URL para que la
+  // vista filtrada se pueda compartir y sobreviva a una recarga.
+  const statusFilter = parseStatusParam(searchParams.get('estado')) ?? 'rented'
+  const setStatusFilter = (value: 'all' | PropertyStatus) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('estado', value === 'all' ? 'todos' : value === 'rented' ? 'alquilados' : value === 'vacant' ? 'vacios' : 'propio')
+    setSearchParams(next, { replace: true })
+  }
   const [ownerFilter, setOwnerFilter] = useState(() => searchParams.get('propietario') ?? 'all')
   const [provinceFilter, setProvinceFilter] = useState(() => searchParams.get('provincia') ?? 'all')
   const [typeFilter, setTypeFilter] = useState<'all' | PropertyType>(
@@ -386,6 +402,16 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     }
   }, [overview, groupBy, sortBy, view, ownerFilter, provinceFilter, typeFilter, paymentFilter, searchParams, setSearchParams])
 
+  // El estado también se refleja en la URL desde la primera carga. Alquilados
+  // es el valor por defecto, pero se escribe para que el enlace sea explícito.
+  useEffect(() => {
+    if (overview !== 'properties') return
+    if (searchParams.get('estado') && parseStatusParam(searchParams.get('estado'))) return
+    const next = new URLSearchParams(searchParams)
+    next.set('estado', 'alquilados')
+    setSearchParams(next, { replace: true })
+  }, [overview, searchParams, setSearchParams])
+
   useEffect(() => {
     const unsubscribe = subscribeToProperties(
       (items) => {
@@ -406,47 +432,18 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   useEffect(() => subscribeToAllRecurringExpenseSchedules(setRecurringSchedules, (error) => console.error('No se pudieron cargar los gastos periódicos:', error)), [])
 
   const { owners, resolveName } = useOwners()
+  const tenantNamesFor = useCallback((property: Property): string[] => {
+    const linked = (property.tenantIds ?? [])
+      .map((tenantId) => tenants.find((tenant) => tenant.id === tenantId)?.name)
+      .filter((name): name is string => Boolean(name))
+    if (linked.length) return linked
+    const embedded = property.tenants?.map((tenant) => tenant.name).filter(Boolean) ?? []
+    if (embedded.length) return embedded
+    return property.tenantName ? [property.tenantName] : []
+  }, [tenants])
+
   const ownerOptions = useMemo(() => getOwnerOptions(properties, assets, owners), [properties, assets, owners])
   const defaultOwner = getDefaultOwner(ownerOptions)
-
-  // Solo los tipos que realmente se están usando, en el orden canónico.
-  const typeOptions = useMemo(() => {
-    const counts = new Map<PropertyType, number>()
-    properties.forEach((property) => counts.set(property.type, (counts.get(property.type) ?? 0) + 1))
-    return PROPERTY_TYPE_ORDER
-      .filter((type) => counts.has(type))
-      .map((type) => ({
-        value: type,
-        label: PROPERTY_TYPE_LABELS[type],
-        icon: PROPERTY_TYPE_ICONS[type],
-        count: counts.get(type) ?? 0,
-      }))
-  }, [properties])
-
-  useEffect(() => {
-    if (loading) return
-    if (typeFilter !== 'all' && !typeOptions.some((option) => option.value === typeFilter)) {
-      setTypeFilter('all')
-    }
-  }, [loading, typeOptions, typeFilter])
-
-  const provinceOptions = useMemo(() => {
-    const counts = new Map<string, number>()
-    properties.forEach((property) => {
-      const province = property.province?.trim() || 'Sin provincia'
-      counts.set(province, (counts.get(province) ?? 0) + 1)
-    })
-    return Array.from(counts.entries())
-      .map(([value, count]) => ({ value, count }))
-      .sort((a, b) => a.value.localeCompare(b.value, 'es'))
-  }, [properties])
-
-  useEffect(() => {
-    if (loading) return
-    if (provinceFilter !== 'all' && !provinceOptions.some((option) => option.value === provinceFilter)) {
-      setProvinceFilter('all')
-    }
-  }, [loading, provinceOptions, provinceFilter])
 
   useEffect(() => {
     return subscribeToPaymentsThroughYear(new Date().getFullYear(), setRentPayments, (error) => {
@@ -482,16 +479,109 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     return result
   }, [properties, rentPayments, currentYear, currentMonth, today])
 
+  // La búsqueda se comparte entre el listado y los recuentos de cada filtro.
+  const matchesSearch = useCallback((property: Property) => {
+    const query = searchQuery.toLowerCase().trim()
+    if (!query) return true
+    const province = property.province?.trim() || 'Sin provincia'
+    const ownerName = resolveName(property.ownerId, property.owner)
+    return property.name.toLowerCase().includes(query)
+      || property.address.toLowerCase().includes(query)
+      || property.city.toLowerCase().includes(query)
+      || province.toLowerCase().includes(query)
+      || tenantNamesFor(property).some((tenantName) => tenantName.toLowerCase().includes(query))
+      || ownerName.toLowerCase().includes(query)
+  }, [searchQuery, tenantNamesFor, resolveName])
+
+  const matchesFilters = useCallback((property: Property, ignore?: PropertyFilterFacet) => {
+    if (ignore !== 'status' && statusFilter !== 'all' && property.status !== statusFilter) return false
+    if (ignore !== 'type' && typeFilter !== 'all' && property.type !== typeFilter) return false
+    if (ignore !== 'owner' && ownerFilter !== 'all' && resolveName(property.ownerId, property.owner) !== ownerFilter) return false
+    const province = property.province?.trim() || 'Sin provincia'
+    if (ignore !== 'province' && provinceFilter !== 'all' && province !== provinceFilter) return false
+    if (ignore !== 'payment' && !matchesPaymentFilter(paymentFilter, paymentStatusByProperty.get(property.id))) return false
+    return matchesSearch(property)
+  }, [statusFilter, typeFilter, ownerFilter, provinceFilter, paymentFilter, paymentStatusByProperty, matchesSearch, resolveName])
+
+  // Para cada filtro se cuentan los inmuebles que cumplen todos los demás.
+  // Así los paréntesis responden a la combinación activa sin anularse entre sí.
+  const facetBases = useMemo(() => ({
+    status: properties.filter((property) => matchesFilters(property, 'status')),
+    owner: properties.filter((property) => matchesFilters(property, 'owner')),
+    type: properties.filter((property) => matchesFilters(property, 'type')),
+    province: properties.filter((property) => matchesFilters(property, 'province')),
+    payment: properties.filter((property) => matchesFilters(property, 'payment')),
+  }), [properties, matchesFilters])
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: facetBases.status.length, rented: 0, vacant: 0, 'owner-use': 0 }
+    facetBases.status.forEach((property) => {
+      if (property.status === 'rented') counts.rented += 1
+      else if (property.status === 'vacant') counts.vacant += 1
+      else counts['owner-use'] += 1
+    })
+    return counts
+  }, [facetBases.status])
+
+  const ownerCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    facetBases.owner.forEach((property) => {
+      const name = resolveName(property.ownerId, property.owner)
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    })
+    return counts
+  }, [facetBases.owner, resolveName])
+
+  // Solo los tipos que realmente se están usando, en el orden canónico.
+  const typeOptions = useMemo(() => {
+    const counts = new Map<PropertyType, number>()
+    facetBases.type.forEach((property) => counts.set(property.type, (counts.get(property.type) ?? 0) + 1))
+    return PROPERTY_TYPE_ORDER
+      .filter((type) => properties.some((property) => property.type === type))
+      .map((type) => ({
+        value: type,
+        label: PROPERTY_TYPE_LABELS[type],
+        icon: PROPERTY_TYPE_ICONS[type],
+        count: counts.get(type) ?? 0,
+      }))
+  }, [facetBases.type, properties])
+
+  useEffect(() => {
+    if (loading) return
+    if (typeFilter !== 'all' && !typeOptions.some((option) => option.value === typeFilter)) {
+      setTypeFilter('all')
+    }
+  }, [loading, typeOptions, typeFilter])
+
+  const provinceOptions = useMemo(() => {
+    const counts = new Map<string, number>()
+    facetBases.province.forEach((property) => {
+      const province = property.province?.trim() || 'Sin provincia'
+      counts.set(province, (counts.get(province) ?? 0) + 1)
+    })
+    const used = new Set(properties.map((property) => property.province?.trim() || 'Sin provincia'))
+    return Array.from(used)
+      .map((value) => ({ value, count: counts.get(value) ?? 0 }))
+      .sort((a, b) => a.value.localeCompare(b.value, 'es'))
+  }, [facetBases.province, properties])
+
+  useEffect(() => {
+    if (loading) return
+    if (provinceFilter !== 'all' && !provinceOptions.some((option) => option.value === provinceFilter)) {
+      setProvinceFilter('all')
+    }
+  }, [loading, provinceOptions, provinceFilter])
+
   const paymentCounts = useMemo(() => {
-    const counts = { overdue: 0, pending: 0, paid: 0 }
-    properties.forEach((property) => {
+    const counts = { all: facetBases.payment.length, overdue: 0, pending: 0, paid: 0 }
+    facetBases.payment.forEach((property) => {
       const status = paymentStatusByProperty.get(property.id)
       if (matchesPaymentFilter('overdue', status)) counts.overdue += 1
       if (matchesPaymentFilter('pending', status)) counts.pending += 1
       if (matchesPaymentFilter('paid', status)) counts.paid += 1
     })
     return counts
-  }, [properties, paymentStatusByProperty])
+  }, [facetBases.payment, paymentStatusByProperty])
 
   const currentMonthSummary = useMemo(() => {
     const rented = properties.filter((property) => property.status === 'rented')
@@ -549,38 +639,10 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   }, [properties, recurringSchedules, today])
 
   // Filtered properties
-  const tenantNamesFor = useCallback((property: Property): string[] => {
-    const linked = (property.tenantIds ?? [])
-      .map((tenantId) => tenants.find((tenant) => tenant.id === tenantId)?.name)
-      .filter((name): name is string => Boolean(name))
-    if (linked.length) return linked
-    const embedded = property.tenants?.map((tenant) => tenant.name).filter(Boolean) ?? []
-    if (embedded.length) return embedded
-    return property.tenantName ? [property.tenantName] : []
-  }, [tenants])
-
-  const filteredProperties = useMemo(() => {
-    return properties.filter((p) => {
-      const matchesStatus = statusFilter === 'all' || p.status === statusFilter
-      const matchesType = typeFilter === 'all' || p.type === typeFilter
-      const ownerName = resolveName(p.ownerId, p.owner)
-      const matchesOwner = ownerFilter === 'all' || ownerName === ownerFilter
-      const province = p.province?.trim() || 'Sin provincia'
-      const matchesProvince = provinceFilter === 'all' || province === provinceFilter
-      const matchesPayment = matchesPaymentFilter(paymentFilter, paymentStatusByProperty.get(p.id))
-      const query = searchQuery.toLowerCase().trim()
-      const matchesSearch =
-        !query ||
-        p.name.toLowerCase().includes(query) ||
-        p.address.toLowerCase().includes(query) ||
-        p.city.toLowerCase().includes(query) ||
-        province.toLowerCase().includes(query) ||
-        tenantNamesFor(p).some((tenantName) => tenantName.toLowerCase().includes(query)) ||
-        ownerName.toLowerCase().includes(query)
-
-      return matchesStatus && matchesType && matchesOwner && matchesProvince && matchesPayment && matchesSearch
-    })
-  }, [properties, statusFilter, typeFilter, ownerFilter, provinceFilter, paymentFilter, paymentStatusByProperty, searchQuery, tenantNamesFor, resolveName])
+  const filteredProperties = useMemo(
+    () => properties.filter((property) => matchesFilters(property)),
+    [properties, matchesFilters],
+  )
 
   const sortedProperties = useMemo(
     () => sortProperties(
@@ -778,10 +840,10 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                 : 'bg-slate-950 border border-slate-700 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            Todos ({properties.length})
+            Todos ({facetBases.owner.length})
           </button>
           {ownerOptions.map(({ name: o }) => {
-            const count = properties.filter((p) => resolveName(p.ownerId, p.owner) === o).length
+            const count = ownerCounts.get(o) ?? 0
             return (
               <button
                 key={o}
@@ -811,7 +873,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                   : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
               }`}
             >
-              Todos ({properties.length})
+              Todos ({facetBases.type.length})
             </button>
             {typeOptions.map(({ value, label, icon, count }) => (
               <button
@@ -842,7 +904,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                   : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
               }`}
             >
-              Todas ({properties.length})
+              Todas ({facetBases.province.length})
             </button>
             {provinceOptions.map(({ value, count }) => (
               <button
@@ -871,7 +933,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                 : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
             }`}
           >
-            Todos ({properties.length})
+            Todos ({paymentCounts.all})
           </button>
           <button
             onClick={() => setPaymentFilter('overdue')}
@@ -906,17 +968,9 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
         </div>
 
         <div className="flex flex-col desktop:flex-row desktop:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 p-1 bg-slate-800/60 rounded-xl max-w-fit">
-          <button
-            onClick={() => setStatusFilter('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-              statusFilter === 'all'
-                ? 'bg-slate-950 text-white shadow-xs'
-                : 'text-slate-400 hover:text-slate-100'
-            }`}
-          >
-            Todos ({properties.length})
-          </button>
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 text-[11px] font-bold uppercase text-slate-500">Estado:</span>
+            <div className="flex items-center gap-1.5 p-1 bg-slate-800/60 rounded-xl max-w-fit">
           <button
             onClick={() => setStatusFilter('rented')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
@@ -925,7 +979,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                 : 'text-slate-400 hover:text-slate-100'
             }`}
           >
-            Alquilados ({metrics.rentedCount})
+            Alquilados ({statusCounts.rented})
           </button>
           <button
             onClick={() => setStatusFilter('vacant')}
@@ -935,7 +989,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                 : 'text-slate-400 hover:text-slate-100'
             }`}
           >
-            Vacíos ({metrics.vacantCount})
+            Vacíos ({statusCounts.vacant})
           </button>
           <button
             onClick={() => setStatusFilter('owner-use')}
@@ -945,9 +999,20 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                 : 'text-slate-400 hover:text-slate-100'
             }`}
           >
-            Uso propio
+            Uso propio ({statusCounts['owner-use']})
           </button>
-        </div>
+          <button
+            onClick={() => setStatusFilter('all')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              statusFilter === 'all'
+                ? 'bg-slate-950 text-white shadow-xs'
+                : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            Todos ({statusCounts.all})
+          </button>
+            </div>
+          </div>
 
         <div className="relative">
           <input

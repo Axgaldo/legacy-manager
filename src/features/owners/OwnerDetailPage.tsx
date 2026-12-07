@@ -15,7 +15,11 @@ function initials(name: string): string {
 }
 
 function ownerFilterHref(base: string, name: string): string {
-  return `${base}?propietario=${encodeURIComponent(name)}`
+  const params = new URLSearchParams({ propietario: name })
+  // El listado de Inmuebles abre en «Alquilados» por defecto; desde la ficha
+  // del propietario interesa ver todo su patrimonio, también vacíos y propios.
+  if (base.startsWith('/inmuebles')) params.set('estado', 'todos')
+  return `${base}?${params.toString()}`
 }
 
 const EMPTY_SUMMARY: Omit<OwnerSummary, 'id' | 'name'> = {
