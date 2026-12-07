@@ -39,6 +39,16 @@ describe('sortProperties', () => {
     sortProperties(original, 'name-asc')
     expect(original.map((item) => item.name)).toEqual(['B', 'A'])
   })
+
+  it('ordena por prioridad de cobro y luego A-Z', () => {
+    const ranks: Record<string, number> = { paid: 2, overdue: 0, pending: 1 }
+    const sorted = sortProperties([
+      property({ id: 'paid', name: 'Alameda', type: 'house' }),
+      property({ id: 'overdue', name: 'Zurbano', type: 'garage' }),
+      property({ id: 'pending', name: 'Bécquer', type: 'storage' }),
+    ], 'payment-priority', (item) => ranks[item.id] ?? 3)
+    expect(sorted.map((item) => item.id)).toEqual(['overdue', 'pending', 'paid'])
+  })
 })
 
 describe('groupProperties', () => {
@@ -75,6 +85,32 @@ describe('groupProperties', () => {
     const groups = groupProperties([property()], 'none')
     expect(groups).toHaveLength(1)
     expect(groups[0].label).toBe('')
+  })
+
+  it('agrupa por estado de cobro en el orden de prioridad', () => {
+    const buckets: Record<string, string> = { paid: 'paid', other: 'other', overdue: 'overdue', pending: 'pending' }
+    const groups = groupProperties(
+      [
+        property({ id: 'paid' }),
+        property({ id: 'other' }),
+        property({ id: 'overdue' }),
+        property({ id: 'pending' }),
+      ],
+      'payment',
+      undefined,
+      {
+        groupFor: (item) => buckets[item.id] ?? 'other',
+        meta: {
+          overdue: { label: 'Con retrasos', icon: '!' },
+          pending: { label: 'Pendientes', icon: '·' },
+          paid: { label: 'Pagados', icon: '✓' },
+          other: { label: 'Sin cobro', icon: '·' },
+        },
+        order: ['overdue', 'pending', 'paid', 'other'],
+      },
+    )
+    expect(groups.map((group) => group.label)).toEqual(['Con retrasos', 'Pendientes', 'Pagados', 'Sin cobro'])
+    expect(groups[0].items[0].id).toBe('overdue')
   })
 })
 

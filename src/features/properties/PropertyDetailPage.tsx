@@ -8,6 +8,7 @@ import { subscribeToRecurringExpenseOccurrences, subscribeToRecurringExpenseSche
 import { recurringMonthlyAverageForProperty } from './recurringExpensesLogic'
 import { subscribeToPropertyContracts } from './contractsService'
 import { isLinkedWithoutRent, isRentApplicableForMonth, normalizeRentHistory, rentAmountForMonth } from './rentRates'
+import { receivedForPayment } from './propertyPayments'
 import { updateProperty } from './propertiesService'
 import { EXPENSE_CATEGORIES } from './expenseCategories'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -263,12 +264,12 @@ export default function PropertyDetailPage() {
     let annualCollected = 0
     const dueMonths = selectedYear < currentYear ? 12 : selectedYear === currentYear ? currentMonth : 0
 
-    paymentsByMonth.forEach((payment) => { if (property && isRentApplicableForMonth(property, payment.year, payment.month)) annualCollected += payment.receivedAmount ?? (payment.isPaid ? payment.amount : 0) })
+    paymentsByMonth.forEach((payment) => { if (property && isRentApplicableForMonth(property, payment.year, payment.month)) annualCollected += receivedForPayment(payment) })
     for (let m = 1; m <= dueMonths; m++) {
       if (property && !isRentApplicableForMonth(property, selectedYear, m)) continue
       const p = paymentsByMonth.get(m)
       const amount = property ? rentAmountForMonth(property, selectedYear, m) : 0
-      const received = p?.receivedAmount ?? (p?.isPaid ? (p.amount || amount) : 0)
+      const received = receivedForPayment(p, amount)
       totalCollected += received
       if (received >= amount && amount > 0) {
         paidMonthsCount++
@@ -671,7 +672,7 @@ export default function PropertyDetailPage() {
                   const isPaid = rentApplicable && Boolean(payment?.isPaid)
                   const invoiceIssued = rentApplicable && Boolean(payment?.invoiceIssued)
                   const amount = rentApplicable ? rentAmountForMonth(property, selectedYear, monthNum) : 0
-                  const received = rentApplicable ? payment?.receivedAmount ?? (payment?.isPaid ? (payment.amount || amount) : 0) : 0
+                  const received = rentApplicable ? receivedForPayment(payment, amount) : 0
                   const rentChanged = rentApplicable && (property.rentHistory?.some((rate) => rate.effectiveFrom === `${selectedYear}-${String(monthNum).padStart(2, '0')}`) ?? false)
                   const isCurrentMonth = selectedYear === currentYear && monthNum === currentMonth
                   const isFutureMonth = selectedYear > currentYear || (selectedYear === currentYear && monthNum > currentMonth)

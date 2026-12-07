@@ -14,7 +14,19 @@ import RentPaymentsOverview from './RentPaymentsOverview'
 import TaxOverview from './TaxOverview'
 import { isLinkedWithoutRent, isRentApplicableForMonth, rentAmountForMonth } from './rentRates'
 import { RENT_STATUS_META, resolveAutoRentStatus, resolveRentStatus } from './rentPaymentStatus'
+import {
+  PAYMENT_GROUP_META,
+  PAYMENT_GROUP_ORDER,
+  matchesPaymentFilter,
+  paymentGroupFor,
+  paymentPriority,
+  receivedForPayment,
+  summarizePropertyPayments,
+  type PropertyPaymentFilter,
+  type PropertyPaymentStatus,
+} from './propertyPayments'
 import ConfirmModal from '@/components/ui/ConfirmModal'
+import { pluralCount } from '@/utils/plural'
 import { propertySlug } from '@/utils/slugs'
 import { getDefaultOwner, getOwnerOptions } from '@/utils/owners'
 import { useOwners } from '@/features/owners/OwnerProvider'
@@ -75,6 +87,40 @@ function PropertyStatusBadge({ status }: { status: PropertyStatus }) {
   )
 }
 
+function FilterSelect({
+  label,
+  icon,
+  ariaLabel,
+  value,
+  onChange,
+  options,
+}: {
+  label: string
+  icon: string
+  ariaLabel: string
+  value: string
+  onChange: (value: string) => void
+  options: Array<{ value: string; label: string }>
+}) {
+  return (
+    <label className="group relative inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 py-1.5 pl-2.5 pr-8 text-xs transition hover:border-slate-500 focus-within:border-teal-500 focus-within:ring-1 focus-within:ring-teal-500/30">
+      <span aria-hidden="true" className="text-sm text-slate-400">{icon}</span>
+      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
+      <select
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="cursor-pointer appearance-none bg-transparent text-xs font-semibold text-slate-100 focus:outline-none"
+      >
+        {options.map((option) => <option key={option.value} value={option.value} className="bg-slate-950 text-slate-100">{option.label}</option>)}
+      </select>
+      <svg className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-500 transition group-hover:text-slate-300 group-focus-within:text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+      </svg>
+    </label>
+  )
+}
+
 function lastMonthRentSummary(
   property: Property,
   paymentByPropertyMonth: Map<string, RentPayment>,
@@ -86,7 +132,7 @@ function lastMonthRentSummary(
   const payment = paymentByPropertyMonth.get(`${property.id}_${year}_${month}`)
   const applicable = isRentApplicableForMonth(property, year, month)
   const due = rentAmountForMonth(property, year, month)
-  const received = applicable ? payment?.receivedAmount ?? (payment?.isPaid ? payment.amount : 0) : 0
+  const received = applicable ? receivedForPayment(payment, due) : 0
   const rentChanged = property.rentHistory?.some((rate) => rate.effectiveFrom === `${year}-${String(month).padStart(2, '0')}`) ?? false
   const status = resolveRentStatus(payment?.manualStatus, resolveAutoRentStatus({
     rentApplicable: applicable,
@@ -102,14 +148,6 @@ function lastMonthRentSummary(
     label: rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1),
     meta: RENT_STATUS_META[status],
   }
-}
-
-type PropertyPaymentStatus = {
-  collected: number
-  currentPaid: boolean
-  currentApplicable: boolean
-  arrearsCount: number
-  arrearsAmount: number
 }
 
 function PropertyRow({
@@ -193,7 +231,7 @@ function PropertyRow({
           </>
         )}
         {paymentStatus?.arrearsCount ? (
-          <p className="mt-1 text-[11px] font-semibold text-red-300">⚠ {paymentStatus.arrearsCount} atraso(s) · {money.formatEuro(paymentStatus.arrearsAmount)}</p>
+          <p className="mt-1 text-[11px] font-semibold text-red-300">⚠ {pluralCount(paymentStatus.arrearsCount, 'atraso', 'atrasos')} · {money.formatEuro(paymentStatus.arrearsAmount)}</p>
         ) : null}
       </div>
 
@@ -229,8 +267,10 @@ function readPropertyListStored(): { groupBy: PropertyGroupBy; sortBy: PropertyS
     const raw = window.localStorage.getItem(PROPERTY_LIST_STORAGE_KEY)
     const parsed = raw ? JSON.parse(raw) as { groupBy?: string; sortBy?: string; view?: string } : {}
     return {
-      groupBy: parsed.groupBy === 'type' || parsed.groupBy === 'owner' || parsed.groupBy === 'province' ? parsed.groupBy : 'none',
-      sortBy: parsed.sortBy === 'name-desc' ? 'name-desc' : 'name-asc',
+      groupBy: parsed.groupBy === 'type' || parsed.groupBy === 'owner' || parsed.groupBy === 'province' || parsed.groupBy === 'payment'
+        ? parsed.groupBy
+        : 'none',
+      sortBy: parsed.sortBy === 'name-desc' || parsed.sortBy === 'payment-priority' ? parsed.sortBy : 'name-asc',
       view: parsed.view === 'list' ? 'list' : 'grid',
     }
   } catch {
@@ -246,6 +286,7 @@ function parseGroupParam(value: string | null): PropertyGroupBy | null {
   if (value === 'tipo') return 'type'
   if (value === 'propietario') return 'owner'
   if (value === 'provincia') return 'province'
+  if (value === 'cobro') return 'payment'
   if (value === 'ninguno') return 'none'
   return null
 }
@@ -253,6 +294,14 @@ function parseGroupParam(value: string | null): PropertyGroupBy | null {
 function parseSortParam(value: string | null): PropertySortBy | null {
   if (value === 'nombre-desc') return 'name-desc'
   if (value === 'nombre-asc') return 'name-asc'
+  if (value === 'prioridad') return 'payment-priority'
+  return null
+}
+
+function parsePaymentFilterParam(value: string | null): PropertyPaymentFilter | null {
+  if (value === 'retrasos') return 'overdue'
+  if (value === 'pendientes') return 'pending'
+  if (value === 'pagados') return 'paid'
   return null
 }
 
@@ -299,6 +348,9 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   const [typeFilter, setTypeFilter] = useState<'all' | PropertyType>(
     () => parseTypeParam(searchParams.get('tipo')) ?? 'all',
   )
+  const [paymentFilter, setPaymentFilter] = useState<PropertyPaymentFilter>(
+    () => parsePaymentFilterParam(searchParams.get('pago')) ?? 'all',
+  )
   const [searchQuery, setSearchQuery] = useState('')
   const [groupBy, setGroupBy] = useState<PropertyGroupBy>(
     () => parseGroupParam(searchParams.get('agrupar')) ?? initialListPreferences.groupBy,
@@ -315,9 +367,9 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     if (overview !== 'properties') return
     const next = new URLSearchParams(searchParams)
     if (groupBy === 'none') next.delete('agrupar')
-    else next.set('agrupar', groupBy === 'type' ? 'tipo' : groupBy === 'province' ? 'provincia' : 'propietario')
+    else next.set('agrupar', groupBy === 'type' ? 'tipo' : groupBy === 'province' ? 'provincia' : groupBy === 'payment' ? 'cobro' : 'propietario')
     if (sortBy === 'name-asc') next.delete('orden')
-    else next.set('orden', 'nombre-desc')
+    else next.set('orden', sortBy === 'payment-priority' ? 'prioridad' : 'nombre-desc')
     if (view === 'grid') next.delete('vista')
     else next.set('vista', 'lista')
     if (ownerFilter === 'all') next.delete('propietario')
@@ -326,13 +378,15 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     else next.set('provincia', provinceFilter)
     if (typeFilter === 'all') next.delete('tipo')
     else next.set('tipo', typeFilter)
+    if (paymentFilter === 'all') next.delete('pago')
+    else next.set('pago', paymentFilter === 'overdue' ? 'retrasos' : paymentFilter === 'pending' ? 'pendientes' : 'pagados')
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
     try {
       window.localStorage.setItem(PROPERTY_LIST_STORAGE_KEY, JSON.stringify({ groupBy, sortBy, view }))
     } catch {
       // Sin localStorage se sigue usando la URL.
     }
-  }, [overview, groupBy, sortBy, view, ownerFilter, provinceFilter, typeFilter, searchParams, setSearchParams])
+  }, [overview, groupBy, sortBy, view, ownerFilter, provinceFilter, typeFilter, paymentFilter, searchParams, setSearchParams])
 
   useEffect(() => {
     const unsubscribe = subscribeToProperties(
@@ -417,44 +471,29 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
   )
 
   const paymentStatusByProperty = useMemo(() => {
-    const result = new Map<string, { collected: number; currentPaid: boolean; currentApplicable: boolean; arrearsCount: number; arrearsAmount: number }>()
+    const result = new Map<string, PropertyPaymentStatus>()
     properties.forEach((property) => {
-      if (property.status === 'owner-use' || isLinkedWithoutRent(property, today)) {
-        result.set(property.id, { collected: 0, currentPaid: false, currentApplicable: false, arrearsCount: 0, arrearsAmount: 0 })
-        return
-      }
-      const propertyPayments = rentPayments.filter((payment) => payment.propertyId === property.id)
-      const currentYearPayments = propertyPayments.filter((payment) => payment.year === currentYear)
-      const paymentByMonth = new Map(currentYearPayments.map((payment) => [payment.month, payment]))
-      const current = paymentByMonth.get(currentMonth)
-      let arrearsCount = 0
-      let arrearsAmount = 0
-      // Los atrasos se calculan con el calendario, no solo con los documentos
-      // de cobro existentes: un mes vencido sin pago también está en retraso.
-      for (let month = 1; month < currentMonth; month++) {
-        if (!isRentApplicableForMonth(property, currentYear, month)) continue
-        const due = rentAmountForMonth(property, currentYear, month)
-        if (due <= 0) continue
-        const payment = paymentByMonth.get(month)
-        const received = payment?.receivedAmount ?? (payment?.isPaid ? payment.amount : 0)
-        if (received < due) {
-          arrearsCount += 1
-          arrearsAmount += due - received
-        }
-      }
-      const currentDue = rentAmountForMonth(property, currentYear, currentMonth)
-      const currentApplicable = isRentApplicableForMonth(property, currentYear, currentMonth)
-      const currentReceived = currentApplicable ? current?.receivedAmount ?? (current?.isPaid ? current.amount : 0) : 0
-      result.set(property.id, {
-        collected: currentReceived,
-        currentPaid: currentReceived >= currentDue && currentDue > 0,
-        currentApplicable,
-        arrearsCount,
-        arrearsAmount,
-      })
+      result.set(property.id, summarizePropertyPayments({
+        property,
+        payments: rentPayments,
+        year: currentYear,
+        month: currentMonth,
+        reference: today,
+      }))
     })
     return result
   }, [properties, rentPayments, currentYear, currentMonth, today])
+
+  const paymentCounts = useMemo(() => {
+    const counts = { overdue: 0, pending: 0, paid: 0 }
+    properties.forEach((property) => {
+      const status = paymentStatusByProperty.get(property.id)
+      if (matchesPaymentFilter('overdue', status)) counts.overdue += 1
+      if (matchesPaymentFilter('pending', status)) counts.pending += 1
+      if (matchesPaymentFilter('paid', status)) counts.paid += 1
+    })
+    return counts
+  }, [properties, paymentStatusByProperty])
 
   const currentMonthSummary = useMemo(() => {
     const rented = properties.filter((property) => property.status === 'rented')
@@ -530,6 +569,7 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       const matchesOwner = ownerFilter === 'all' || ownerName === ownerFilter
       const province = p.province?.trim() || 'Sin provincia'
       const matchesProvince = provinceFilter === 'all' || province === provinceFilter
+      const matchesPayment = matchesPaymentFilter(paymentFilter, paymentStatusByProperty.get(p.id))
       const query = searchQuery.toLowerCase().trim()
       const matchesSearch =
         !query ||
@@ -540,17 +580,25 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
         tenantNamesFor(p).some((tenantName) => tenantName.toLowerCase().includes(query)) ||
         ownerName.toLowerCase().includes(query)
 
-      return matchesStatus && matchesType && matchesOwner && matchesProvince && matchesSearch
+      return matchesStatus && matchesType && matchesOwner && matchesProvince && matchesPayment && matchesSearch
     })
-  }, [properties, statusFilter, typeFilter, ownerFilter, provinceFilter, searchQuery, tenantNamesFor, resolveName])
+  }, [properties, statusFilter, typeFilter, ownerFilter, provinceFilter, paymentFilter, paymentStatusByProperty, searchQuery, tenantNamesFor, resolveName])
 
   const sortedProperties = useMemo(
-    () => sortProperties(filteredProperties, sortBy),
-    [filteredProperties, sortBy],
+    () => sortProperties(
+      filteredProperties,
+      sortBy,
+      (property) => paymentPriority(paymentStatusByProperty.get(property.id)),
+    ),
+    [filteredProperties, sortBy, paymentStatusByProperty],
   )
   const propertyGroups = useMemo(
-    () => groupProperties(sortedProperties, groupBy, resolveName),
-    [sortedProperties, groupBy, resolveName],
+    () => groupProperties(sortedProperties, groupBy, resolveName, {
+      groupFor: (property) => paymentGroupFor(paymentStatusByProperty.get(property.id)),
+      meta: PAYMENT_GROUP_META,
+      order: PAYMENT_GROUP_ORDER,
+    }),
+    [sortedProperties, groupBy, resolveName, paymentStatusByProperty],
   )
 
   const handleOpenAddModal = () => {
@@ -681,9 +729,42 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
       </div>
 
       <section aria-label="Resumen de alquileres del mes" className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 desktop:grid-cols-3 desktop:p-5">
-        <div><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Mes actual</p><p className="mt-1 text-base font-semibold capitalize text-slate-100">{currentMonthLabel}</p><p className="mt-1 text-xs text-slate-500">Cobros esperados: {money.formatEuro(currentMonthSummary.expected)}</p></div>
-        <div className="border-t border-slate-800 pt-3 desktop:border-l desktop:border-t-0 desktop:pl-5 desktop:pt-0"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Cobrado este mes</p><p className="mt-1 text-xl font-semibold text-teal-300">{money.formatEuro(currentMonthSummary.collected)}</p><p className="mt-1 text-xs text-slate-500">{currentMonthSummary.expected > 0 ? `${Math.round(currentMonthSummary.collected / currentMonthSummary.expected * 100)}% de lo esperado` : 'Sin rentas previstas'}</p></div>
-        <div className={`border-t border-slate-800 pt-3 desktop:border-l desktop:border-t-0 desktop:pl-5 desktop:pt-0 ${currentMonthSummary.arrearsAmount > 0 ? 'text-red-300' : 'text-slate-300'}`}><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Atrasos de meses anteriores</p><p className="mt-1 text-xl font-semibold">{money.formatEuro(currentMonthSummary.arrearsAmount)}</p><p className="mt-1 text-xs">{currentMonthSummary.arrearsCount ? `⚠ ${currentMonthSummary.arrearsCount} mensualidad(es) pendiente(s)` : '✓ Sin atrasos registrados'}</p></div>
+        <button
+          type="button"
+          onClick={() => setPaymentFilter(paymentFilter === 'pending' ? 'all' : 'pending')}
+          title="Ver inmuebles con el mes actual pendiente"
+          className={`rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+            paymentFilter === 'pending' ? 'border-amber-700 bg-amber-950/20' : 'border-transparent hover:border-slate-700 hover:bg-slate-800/40'
+          }`}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Mes actual</p>
+          <p className="mt-1 text-base font-semibold capitalize text-slate-100">{currentMonthLabel}</p>
+          <p className="mt-1 text-xs text-slate-500">Cobros esperados: {money.formatEuro(currentMonthSummary.expected)}</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPaymentFilter(paymentFilter === 'paid' ? 'all' : 'paid')}
+          title="Ver inmuebles con el mes actual pagado"
+          className={`rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 desktop:border-l desktop:border-l-slate-800 ${
+            paymentFilter === 'paid' ? 'border-emerald-700 bg-emerald-950/20' : 'border-transparent hover:border-slate-700 hover:bg-slate-800/40'
+          }`}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Cobrado este mes</p>
+          <p className="mt-1 text-xl font-semibold text-teal-300">{money.formatEuro(currentMonthSummary.collected)}</p>
+          <p className="mt-1 text-xs text-slate-500">{currentMonthSummary.expected > 0 ? `${Math.round(currentMonthSummary.collected / currentMonthSummary.expected * 100)}% de lo esperado` : 'Sin rentas previstas'}</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPaymentFilter(paymentFilter === 'overdue' ? 'all' : 'overdue')}
+          title="Ver inmuebles con atrasos"
+          className={`rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 desktop:border-l desktop:border-l-slate-800 ${
+            paymentFilter === 'overdue' ? 'border-red-700 bg-red-950/20' : 'border-transparent hover:border-slate-700 hover:bg-slate-800/40'
+          } ${currentMonthSummary.arrearsAmount > 0 ? 'text-red-300' : 'text-slate-300'}`}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Atrasos de meses anteriores</p>
+          <p className="mt-1 text-xl font-semibold">{money.formatEuro(currentMonthSummary.arrearsAmount)}</p>
+          <p className="mt-1 text-xs">{currentMonthSummary.arrearsCount ? `⚠ ${pluralCount(currentMonthSummary.arrearsCount, 'mensualidad pendiente', 'mensualidades pendientes')}` : '✓ Sin atrasos registrados'}</p>
+        </button>
       </section>
 
       {/* Filter and Search Bar */}
@@ -782,6 +863,50 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </div>
         )}
 
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+          <span className="shrink-0 text-[11px] font-bold uppercase text-slate-500">Cobros:</span>
+          <button
+            onClick={() => setPaymentFilter('all')}
+            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+              paymentFilter === 'all'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            Todos ({properties.length})
+          </button>
+          <button
+            onClick={() => setPaymentFilter('overdue')}
+            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+              paymentFilter === 'overdue'
+                ? 'bg-red-700 text-white shadow-xs'
+                : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            ⚠ Con retrasos ({paymentCounts.overdue})
+          </button>
+          <button
+            onClick={() => setPaymentFilter('pending')}
+            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+              paymentFilter === 'pending'
+                ? 'bg-amber-700 text-white shadow-xs'
+                : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            ◷ Pendientes este mes ({paymentCounts.pending})
+          </button>
+          <button
+            onClick={() => setPaymentFilter('paid')}
+            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+              paymentFilter === 'paid'
+                ? 'bg-emerald-700 text-white shadow-xs'
+                : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            ✓ Pagados este mes ({paymentCounts.paid})
+          </button>
+        </div>
+
         <div className="flex flex-col desktop:flex-row desktop:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 bg-slate-800/60 rounded-xl max-w-fit">
           <button
@@ -850,26 +975,32 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <FilterSelect
+            label="Agrupar"
+            icon="🗂"
+            ariaLabel="Agrupar inmuebles"
             value={groupBy}
-            onChange={(event) => setGroupBy(event.target.value as PropertyGroupBy)}
-            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
-            aria-label="Agrupar inmuebles"
-          >
-            <option value="none">Agrupar: sin agrupar</option>
-            <option value="type">Agrupar: tipo de inmueble</option>
-            <option value="owner">Agrupar: propietario</option>
-            <option value="province">Agrupar: provincia</option>
-          </select>
-          <select
+            onChange={(value) => setGroupBy(value as PropertyGroupBy)}
+            options={[
+              { value: 'none', label: 'Sin agrupar' },
+              { value: 'type', label: 'Tipo de inmueble' },
+              { value: 'owner', label: 'Propietario' },
+              { value: 'province', label: 'Provincia' },
+              { value: 'payment', label: 'Estado de cobro' },
+            ]}
+          />
+          <FilterSelect
+            label="Ordenar"
+            icon="↕"
+            ariaLabel="Ordenar inmuebles"
             value={sortBy}
-            onChange={(event) => setSortBy(event.target.value as PropertySortBy)}
-            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
-            aria-label="Ordenar inmuebles"
-          >
-            <option value="name-asc">Nombre A-Z</option>
-            <option value="name-desc">Nombre Z-A</option>
-          </select>
+            onChange={(value) => setSortBy(value as PropertySortBy)}
+            options={[
+              { value: 'name-asc', label: 'Nombre A-Z' },
+              { value: 'name-desc', label: 'Nombre Z-A' },
+              { value: 'payment-priority', label: 'Prioridad de pago' },
+            ]}
+          />
           <div className="inline-flex overflow-hidden rounded-xl border border-slate-700" role="group" aria-label="Vista de inmuebles">
             <button type="button" onClick={() => setView('list')} className={`px-3 py-2 text-xs font-semibold transition ${view === 'list' ? 'bg-teal-700 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}`}>☰ Lista</button>
             <button type="button" onClick={() => setView('grid')} className={`px-3 py-2 text-xs font-semibold transition ${view === 'grid' ? 'bg-teal-700 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}`}>▦ Cuadrícula</button>
@@ -1012,11 +1143,11 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
                 {(() => {
                   const paymentStatus = paymentStatusByProperty.get(prop.id)
                   if (isLinkedWithoutRent(prop, today)) return <div className="mt-2 rounded-lg border border-teal-900 bg-teal-950/40 px-3 py-2 text-xs text-teal-200">🔗 Cobros y atrasos gestionados en el inmueble asociado</div>
-                  if (paymentStatus?.arrearsCount) return <div className="mt-2 rounded-lg border border-red-900 bg-red-950/50 px-3 py-2 text-xs text-red-200"><strong>⚠ ATRASOS · {paymentStatus.arrearsCount} mes(es)</strong><span className="ml-2">{money.formatEuro(paymentStatus.arrearsAmount)} pendiente</span></div>
+                  if (paymentStatus?.arrearsCount) return <div className="mt-2 rounded-lg border border-red-900 bg-red-950/50 px-3 py-2 text-xs text-red-200"><strong>⚠ ATRASOS · {pluralCount(paymentStatus.arrearsCount, 'mes', 'meses')}</strong><span className="ml-2">{money.formatEuro(paymentStatus.arrearsAmount)} pendiente</span></div>
                   if (prop.status !== 'rented') return null
                   if (paymentStatus && !paymentStatus.currentApplicable) return <div className="mt-2 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">Alquiler no iniciado hasta {prop.rentStartMonth}</div>
                   if (paymentStatus?.currentPaid) return <div className="mt-2 rounded-lg border border-emerald-900 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200">✓ Cobro de este mes registrado: {money.formatEuro(paymentStatus.collected)}</div>
-                  if ((paymentStatus?.collected ?? 0) > 0) return <div className="mt-2 rounded-lg border border-red-900 bg-red-950/40 px-3 py-2 text-xs text-red-200">◒ Cobro parcial este mes: {money.formatEuro(paymentStatus?.collected)} · faltan {money.formatEuro(Math.max(0, rentAmountForMonth(prop, currentYear, currentMonth) - (paymentStatus?.collected ?? 0)))}</div>
+                  if ((paymentStatus?.collected ?? 0) > 0) return <div className="mt-2 rounded-lg border border-red-900 bg-red-950/40 px-3 py-2 text-xs text-red-200">◒ Cobro parcial este mes: {money.formatEuro(paymentStatus?.collected)} · faltan {money.formatEuro(paymentStatus?.currentPending ?? 0)}</div>
                   return <div className="mt-2 rounded-lg border border-amber-900 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">◷ Cobro de {currentMonthLabel} pendiente · mes en curso</div>
                 })()}
 
