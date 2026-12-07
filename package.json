@@ -1,7 +1,7 @@
 {
   "name": "legacy-manager",
   "private": true,
-  "version": "2.14.0",
+  "version": "2.15.0",
   "description": "Gestión privada de patrimonio familiar: inmuebles, alquileres, inquilinos, contratos y bienes.",
   "author": "Axgaldo (https://github.com/Axgaldo)",
   "license": "MIT",

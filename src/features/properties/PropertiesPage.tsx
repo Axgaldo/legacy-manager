@@ -121,6 +121,35 @@ function FilterSelect({
   )
 }
 
+function MobileFilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options: Array<{ value: string; label: string; disabled?: boolean }>
+}) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-100 focus:border-teal-500 focus:outline-none"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled} className="bg-slate-950 text-slate-100">
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 function lastMonthRentSummary(
   property: Property,
   paymentByPropertyMonth: Map<string, RentPayment>,
@@ -644,6 +673,24 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
     [properties, matchesFilters],
   )
 
+  const activeFilterCount = [
+    statusFilter !== 'rented',
+    ownerFilter !== 'all',
+    typeFilter !== 'all',
+    provinceFilter !== 'all',
+    paymentFilter !== 'all',
+    searchQuery.trim() !== '',
+  ].filter(Boolean).length
+
+  const clearFilters = () => {
+    setStatusFilter('rented')
+    setOwnerFilter('all')
+    setTypeFilter('all')
+    setProvinceFilter('all')
+    setPaymentFilter('all')
+    setSearchQuery('')
+  }
+
   const sortedProperties = useMemo(
     () => sortProperties(
       filteredProperties,
@@ -829,12 +876,96 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
 
       {/* Filter and Search Bar */}
       <div className="space-y-3 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-400">
+            Mostrando <strong className="text-slate-100">{filteredProperties.length}</strong> de {pluralCount(properties.length, 'inmueble', 'inmuebles')}
+            {activeFilterCount > 0 && <span className="text-slate-500"> · {pluralCount(activeFilterCount, 'filtro activo', 'filtros activos')}</span>}
+          </p>
+          <button
+            type="button"
+            onClick={clearFilters}
+            disabled={activeFilterCount === 0}
+            className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-teal-600 hover:text-teal-200 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Limpiar filtros
+          </button>
+        </div>
+
+        {/* En móvil cada filtro es un desplegable para no desbordar la pantalla. */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 desktop:hidden">
+          <MobileFilterSelect
+            label="Estado"
+            value={statusFilter}
+            onChange={(value) => setStatusFilter(value as 'all' | PropertyStatus)}
+            options={[
+              { value: 'rented', label: `Alquilados (${statusCounts.rented})`, disabled: statusCounts.rented === 0 && statusFilter !== 'rented' },
+              { value: 'vacant', label: `Vacíos (${statusCounts.vacant})`, disabled: statusCounts.vacant === 0 && statusFilter !== 'vacant' },
+              { value: 'owner-use', label: `Uso propio (${statusCounts['owner-use']})`, disabled: statusCounts['owner-use'] === 0 && statusFilter !== 'owner-use' },
+              { value: 'all', label: `Todos (${statusCounts.all})`, disabled: statusCounts.all === 0 && statusFilter !== 'all' },
+            ]}
+          />
+          <MobileFilterSelect
+            label="Propietario"
+            value={ownerFilter}
+            onChange={setOwnerFilter}
+            options={[
+              { value: 'all', label: `Todos (${facetBases.owner.length})`, disabled: facetBases.owner.length === 0 && ownerFilter !== 'all' },
+              ...ownerOptions.map(({ name }) => {
+                const count = ownerCounts.get(name) ?? 0
+                return { value: name, label: `${name} (${count})`, disabled: count === 0 && ownerFilter !== name }
+              }),
+            ]}
+          />
+          {typeOptions.length > 0 && (
+            <MobileFilterSelect
+              label="Tipo"
+              value={typeFilter}
+              onChange={(value) => setTypeFilter(value as 'all' | PropertyType)}
+              options={[
+                { value: 'all', label: `Todos (${facetBases.type.length})`, disabled: facetBases.type.length === 0 && typeFilter !== 'all' },
+                ...typeOptions.map(({ value, label, icon, count }) => ({
+                  value,
+                  label: `${icon} ${label} (${count})`,
+                  disabled: count === 0 && typeFilter !== value,
+                })),
+              ]}
+            />
+          )}
+          {provinceOptions.length > 0 && (
+            <MobileFilterSelect
+              label="Provincia"
+              value={provinceFilter}
+              onChange={setProvinceFilter}
+              options={[
+                { value: 'all', label: `Todas (${facetBases.province.length})`, disabled: facetBases.province.length === 0 && provinceFilter !== 'all' },
+                ...provinceOptions.map(({ value, count }) => ({
+                  value,
+                  label: `${value} (${count})`,
+                  disabled: count === 0 && provinceFilter !== value,
+                })),
+              ]}
+            />
+          )}
+          <MobileFilterSelect
+            label="Cobros"
+            value={paymentFilter}
+            onChange={(value) => setPaymentFilter(value as PropertyPaymentFilter)}
+            options={[
+              { value: 'all', label: `Todos (${paymentCounts.all})`, disabled: paymentCounts.all === 0 && paymentFilter !== 'all' },
+              { value: 'overdue', label: `Con retrasos (${paymentCounts.overdue})`, disabled: paymentCounts.overdue === 0 && paymentFilter !== 'overdue' },
+              { value: 'pending', label: `Pendientes este mes (${paymentCounts.pending})`, disabled: paymentCounts.pending === 0 && paymentFilter !== 'pending' },
+              { value: 'paid', label: `Pagados este mes (${paymentCounts.paid})`, disabled: paymentCounts.paid === 0 && paymentFilter !== 'paid' },
+            ]}
+          />
+        </div>
+
         {/* Propietarios Filter */}
-        <div className="flex items-center gap-2 overflow-x-auto text-xs pb-1">
+        <div className="hidden items-center gap-2 overflow-x-auto text-xs pb-1 desktop:flex">
           <span className="font-bold text-slate-500 uppercase text-[11px] shrink-0">Propietario:</span>
           <button
             onClick={() => setOwnerFilter('all')}
-            className={`px-3 py-1.5 rounded-xl font-semibold transition shrink-0 ${
+            disabled={facetBases.owner.length === 0 && ownerFilter !== 'all'}
+            className={`px-3 py-1.5 rounded-xl font-semibold transition shrink-0 disabled:cursor-not-allowed disabled:opacity-40 ${
               ownerFilter === 'all'
                 ? 'bg-teal-700 text-white shadow-xs'
                 : 'bg-slate-950 border border-slate-700 text-slate-300 hover:bg-slate-800'
@@ -848,7 +979,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
               <button
                 key={o}
                 onClick={() => setOwnerFilter(o)}
-                className={`px-3 py-1.5 rounded-xl font-semibold transition shrink-0 flex items-center gap-1.5 ${
+                disabled={count === 0 && ownerFilter !== o}
+                className={`px-3 py-1.5 rounded-xl font-semibold transition shrink-0 flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-40 ${
                   ownerFilter === o
                     ? 'bg-teal-700 text-white shadow-xs'
                     : 'bg-slate-950 border border-slate-700 text-slate-300 hover:bg-slate-800'
@@ -863,11 +995,12 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
 
         {/* Tipo de inmueble Filter: solo los tipos que se están usando */}
         {typeOptions.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+          <div className="hidden items-center gap-2 overflow-x-auto pb-1 text-xs desktop:flex">
             <span className="shrink-0 text-[11px] font-bold uppercase text-slate-500">Tipo:</span>
             <button
               onClick={() => setTypeFilter('all')}
-              className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+              disabled={facetBases.type.length === 0 && typeFilter !== 'all'}
+              className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                 typeFilter === 'all'
                   ? 'bg-teal-700 text-white shadow-xs'
                   : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -879,7 +1012,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
               <button
                 key={value}
                 onClick={() => setTypeFilter(value)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition ${
+                disabled={count === 0 && typeFilter !== value}
+                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   typeFilter === value
                     ? 'bg-teal-700 text-white shadow-xs'
                     : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -894,11 +1028,12 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
 
         {/* Provincia Filter: solo las provincias en uso */}
         {provinceOptions.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+          <div className="hidden items-center gap-2 overflow-x-auto pb-1 text-xs desktop:flex">
             <span className="shrink-0 text-[11px] font-bold uppercase text-slate-500">Provincia:</span>
             <button
               onClick={() => setProvinceFilter('all')}
-              className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+              disabled={facetBases.province.length === 0 && provinceFilter !== 'all'}
+              className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                 provinceFilter === 'all'
                   ? 'bg-teal-700 text-white shadow-xs'
                   : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -910,7 +1045,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
               <button
                 key={value}
                 onClick={() => setProvinceFilter(value)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition ${
+                disabled={count === 0 && provinceFilter !== value}
+                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   provinceFilter === value
                     ? 'bg-teal-700 text-white shadow-xs'
                     : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -923,11 +1059,12 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </div>
         )}
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+        <div className="hidden items-center gap-2 overflow-x-auto pb-1 text-xs desktop:flex">
           <span className="shrink-0 text-[11px] font-bold uppercase text-slate-500">Cobros:</span>
           <button
             onClick={() => setPaymentFilter('all')}
-            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+            disabled={paymentCounts.all === 0 && paymentFilter !== 'all'}
+            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               paymentFilter === 'all'
                 ? 'bg-teal-700 text-white shadow-xs'
                 : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -937,7 +1074,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </button>
           <button
             onClick={() => setPaymentFilter('overdue')}
-            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+            disabled={paymentCounts.overdue === 0 && paymentFilter !== 'overdue'}
+            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               paymentFilter === 'overdue'
                 ? 'bg-red-700 text-white shadow-xs'
                 : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -947,7 +1085,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </button>
           <button
             onClick={() => setPaymentFilter('pending')}
-            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+            disabled={paymentCounts.pending === 0 && paymentFilter !== 'pending'}
+            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               paymentFilter === 'pending'
                 ? 'bg-amber-700 text-white shadow-xs'
                 : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -957,7 +1096,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </button>
           <button
             onClick={() => setPaymentFilter('paid')}
-            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition ${
+            disabled={paymentCounts.paid === 0 && paymentFilter !== 'paid'}
+            className={`shrink-0 rounded-xl px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               paymentFilter === 'paid'
                 ? 'bg-emerald-700 text-white shadow-xs'
                 : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
@@ -968,12 +1108,13 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
         </div>
 
         <div className="flex flex-col desktop:flex-row desktop:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="hidden items-center gap-2 desktop:flex">
             <span className="shrink-0 text-[11px] font-bold uppercase text-slate-500">Estado:</span>
             <div className="flex items-center gap-1.5 p-1 bg-slate-800/60 rounded-xl max-w-fit">
           <button
             onClick={() => setStatusFilter('rented')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+            disabled={statusCounts.rented === 0 && statusFilter !== 'rented'}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               statusFilter === 'rented'
                 ? 'bg-slate-950 text-emerald-300 shadow-xs'
                 : 'text-slate-400 hover:text-slate-100'
@@ -983,7 +1124,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </button>
           <button
             onClick={() => setStatusFilter('vacant')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+            disabled={statusCounts.vacant === 0 && statusFilter !== 'vacant'}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               statusFilter === 'vacant'
                 ? 'bg-slate-950 text-amber-300 shadow-xs'
                 : 'text-slate-400 hover:text-slate-100'
@@ -993,7 +1135,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </button>
           <button
             onClick={() => setStatusFilter('owner-use')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+            disabled={statusCounts['owner-use'] === 0 && statusFilter !== 'owner-use'}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               statusFilter === 'owner-use'
                 ? 'bg-slate-950 text-teal-200 shadow-xs'
                 : 'text-slate-400 hover:text-slate-100'
@@ -1003,7 +1146,8 @@ export default function PropertiesPage({ tab = 'properties' }: { tab?: Propertie
           </button>
           <button
             onClick={() => setStatusFilter('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+            disabled={statusCounts.all === 0 && statusFilter !== 'all'}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               statusFilter === 'all'
                 ? 'bg-slate-950 text-white shadow-xs'
                 : 'text-slate-400 hover:text-slate-100'
