@@ -5,6 +5,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  writeBatch,
   orderBy,
   serverTimestamp,
   Unsubscribe,
@@ -16,6 +17,8 @@ import { cleanPayload } from '@/utils/cleanPayload'
 import { asNumber, asNumberArray, asString, asStringArray } from '@/utils/coerce'
 import { deletePrivateStorageFile, isStoragePath, MAX_ASSET_IMAGE_BYTES, uploadPrivateStorageBlob } from '@/lib/storageFiles'
 import { normalizeAssetCategory } from './assetCategories'
+import { renameContainerLabel } from './containers'
+import { containerLabel, isMedal } from './numismaticaUi'
 
 const COLLECTION_NAME = 'assets'
 
@@ -157,6 +160,40 @@ export async function updateAsset(
   }
   const retained = new Set(stored.paths)
   await Promise.allSettled(previousPhotos.filter(isStoragePath).filter((path) => !retained.has(path)).map(deletePrivateStorageFile))
+}
+
+/**
+ * Renombra el contenedor de un álbum sin tocar el resto de campos de las
+ * fichas. Conserva el sufijo de página («· Hoja 2», «· Bandeja 3») y escribe
+ * solo `case_location` (monedas) o `medal_location` (medallas) en lotes, para
+ * que un fallo de red no deje fichas a medio renombrar más de lo necesario.
+ */
+export async function renameAlbumContainer(assets: AssetItem[], newName: string): Promise<number> {
+  const cleanName = newName.trim().replace(/\s+/g, ' ')
+  if (!cleanName) throw new Error('El nombre del álbum no puede estar vacío.')
+
+  const updates = assets
+    .map((asset) => {
+      const field = isMedal(asset) ? 'medal_location' : 'case_location'
+      const current = containerLabel(asset)
+      const next = renameContainerLabel(current, cleanName)
+      return current === next ? null : { id: asset.id, field, next }
+    })
+    .filter((item): item is { id: string; field: 'medal_location' | 'case_location'; next: string } => item !== null)
+
+  const BATCH_SIZE = 400
+  for (let index = 0; index < updates.length; index += BATCH_SIZE) {
+    const batch = writeBatch(db)
+    updates.slice(index, index + BATCH_SIZE).forEach((item) => {
+      batch.update(doc(db, COLLECTION_NAME, item.id), {
+        [item.field]: item.next,
+        updatedAt: serverTimestamp(),
+      })
+    })
+    await batch.commit()
+  }
+
+  return updates.length
 }
 
 export async function migrateLegacyAssetPhotos(onProgress?: (done: number, total: number) => void) {

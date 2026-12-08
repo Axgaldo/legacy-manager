@@ -1,10 +1,11 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AssetCategory, AssetItem, Property } from '@/types'
-import { subscribeToAssets, duplicateAsset, migrateLegacyAssetPhotos } from './assetsService'
+import { subscribeToAssets, duplicateAsset, migrateLegacyAssetPhotos, renameAlbumContainer } from './assetsService'
 import { softDeleteAsset } from '@/features/trash/trashService'
 import { subscribeToProperties } from '@/features/properties/propertiesService'
 import AssetModal from './AssetModal'
+import type { AssetModalDefaults } from './AssetModal'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { useToast } from '@/components/ui/ToastProvider'
 import { buildAssetSlugIndex } from '@/utils/slugs'
@@ -23,7 +24,7 @@ import {
   type ListView,
 } from './listPreferences'
 import AssetList from './AssetList'
-import { albumWithAssets, buildAlbumIndex, type AssetAlbum } from './containers'
+import { albumWithAssets, buildAlbumIndex, nextAlbumSeed, type AssetAlbum } from './containers'
 import {
   containerLabel,
   groupOptionsForCollection,
@@ -35,6 +36,7 @@ import {
 } from './numismaticaUi'
 import AssetDetailModal from './AssetDetailModal'
 import AssetPrintTable from './AssetPrintTable'
+import RenameAlbumModal from './RenameAlbumModal'
 import { CONSERVATION_STATES, formatSignedYear } from './numismaticaMeta'
 import {
   ASSET_CATEGORIES,
@@ -99,6 +101,8 @@ export default function CollectionsPage() {
   const [assetToDelete, setAssetToDelete] = useState<AssetItem | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [pendingDuplicateId, setPendingDuplicateId] = useState<string | null>(null)
+  const [albumToRename, setAlbumToRename] = useState<AssetAlbum | null>(null)
+  const [addDefaults, setAddDefaults] = useState<AssetModalDefaults | null>(null)
 
   const [selectedOwner, setSelectedOwner] = useState('all')
   const [selectedCategory, setSelectedCategory] = useState<'all' | AssetCategory>('all')
@@ -165,15 +169,7 @@ export default function CollectionsPage() {
     [activeCollection],
   )
 
-  useEffect(() => {
-    if (!collectionKey) {
-      setSearchQuery('')
-      return
-    }
-    const fromUrl = preferencesFromParams(new URLSearchParams(window.location.search), defaultPreferences)
-    const stored = fromUrl.hasParams ? null : loadPreferences(collectionKey, defaultPreferences)
-    const loaded = fromUrl.hasParams ? fromUrl.preferences : stored ?? defaultPreferences
-
+  const applyLoadedPreferences = useCallback((loaded: ListPreferences) => {
     // Un valor guardado que no encaja con esta colección vuelve al por defecto.
     const safeGroupBy = groupOptions.some((option) => option.value === loaded.groupBy) ? loaded.groupBy : defaultPreferences.groupBy
     const safeSortBy = sortOptions.some((option) => option.value === loaded.sortBy) ? loaded.sortBy : defaultPreferences.sortBy
@@ -193,7 +189,33 @@ export default function CollectionsPage() {
     setSortBy(safeSortBy)
     // La vista de álbumes solo tiene sentido en Numismática.
     setView(loaded.view === 'albums' && activeCollection !== 'numismatica' ? 'list' : loaded.view)
-  }, [collectionKey, defaultPreferences, groupOptions, sortOptions, activeCollection])
+  }, [groupOptions, sortOptions, defaultPreferences, activeCollection])
+
+  useEffect(() => {
+    if (!collectionKey) {
+      setSearchQuery('')
+      return
+    }
+    const fromUrl = preferencesFromParams(new URLSearchParams(window.location.search), defaultPreferences)
+    const stored = fromUrl.hasParams ? null : loadPreferences(collectionKey, defaultPreferences)
+    applyLoadedPreferences(fromUrl.hasParams ? fromUrl.preferences : stored ?? defaultPreferences)
+  }, [collectionKey, defaultPreferences, applyLoadedPreferences])
+
+  /**
+   * Atrás/adelante del navegador: se recuperan los filtros de la URL y, cuando
+   * la URL ya no lleva filtros, se limpian en vez de rescatar los guardados.
+   * Así salir de un álbum con «Atrás» devuelve a Numismática sin filtros (o a
+   * la vista de álbumes), en lugar de abandonar la colección.
+   */
+  useEffect(() => {
+    if (!collectionKey) return
+    const onPopState = () => {
+      const fromUrl = preferencesFromParams(new URLSearchParams(window.location.search), defaultPreferences)
+      applyLoadedPreferences(fromUrl.hasParams ? fromUrl.preferences : defaultPreferences)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [collectionKey, defaultPreferences, applyLoadedPreferences])
 
   const preferences = useMemo<ListPreferences>(() => ({
     groupBy,
@@ -453,6 +475,20 @@ export default function CollectionsPage() {
   const selectedAlbumLabel = selectedAlbum === 'all'
     ? ''
     : albumIndex.albumLabelByKey.get(selectedAlbum) ?? 'Álbum'
+  const selectedAlbumData = selectedAlbum === 'all'
+    ? undefined
+    : albumIndex.albums.find((album) => album.key === selectedAlbum)
+  const selectedAlbumSeed = useMemo(() => {
+    if (!selectedAlbumData || !isNumismaticaCollection) return null
+    const seed = nextAlbumSeed(selectedAlbumData)
+    return {
+      albumLabel: selectedAlbumData.label,
+      container: seed.container,
+      inventoryNumber: seed.inventoryNumber,
+      country: seed.country,
+      numismaticaType: seed.numismaticaType,
+    }
+  }, [selectedAlbumData, isNumismaticaCollection])
 
   const filteredValue = useMemo(
     () => filteredAssets.reduce((total, asset) => total + assetValue(asset), 0),
@@ -487,6 +523,11 @@ export default function CollectionsPage() {
   const openAlbum = (container: AssetAlbum) => {
     setSelectedAlbum(container.key)
     setView('list')
+    // Entrada propia en el historial: «Atrás» quita el filtro del álbum y
+    // devuelve a la vista anterior (p. ej. la de álbumes) sin salir de la
+    // colección de numismática.
+    const nextPreferences: ListPreferences = { ...preferences, album: container.key, view: 'list' }
+    setSearchParams(preferencesToParams(nextPreferences, defaultPreferences), { replace: false })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -519,13 +560,29 @@ export default function CollectionsPage() {
     }
   }
 
+  /** Renombra un álbum/contenedor conservando sus hojas o bandejas. */
+  const handleRenameAlbum = async (album: AssetAlbum, newName: string) => {
+    const key = normalizeText(newName)
+    const conflict = albumIndex.albums.find((item) => (
+      item.key !== album.key
+      && (normalizeText(item.baseLabel) === key || normalizeText(item.label) === key)
+    ))
+    if (conflict) {
+      throw new Error(`Ya existe el álbum «${conflict.label}». Elige otro nombre para no mezclar contenedores.`)
+    }
+    const updated = await renameAlbumContainer(album.assets, newName)
+    toast.showToast(`Álbum renombrado a «${newName}» (${updated} pieza(s) actualizada(s)).`, { kind: 'success' })
+  }
+
   const handleOpenAddModal = () => {
     setEditingAsset(null)
+    setAddDefaults(selectedAlbumSeed)
     setIsModalOpen(true)
   }
 
   const handleOpenEditModal = (asset: AssetItem) => {
     setEditingAsset(asset)
+    setAddDefaults(null)
     setIsModalOpen(true)
   }
 
@@ -546,17 +603,20 @@ export default function CollectionsPage() {
 
   const handleEditFromDetail = (asset: AssetItem) => {
     setEditingAsset(asset)
+    setAddDefaults(null)
     setIsModalOpen(true)
   }
 
   const handleCloseAssetModal = () => {
     setIsModalOpen(false)
     setEditingAsset(null)
+    setAddDefaults(null)
   }
 
   const handleAssetSaved = (category: AssetCategory) => {
     setIsModalOpen(false)
     setEditingAsset(null)
+    setAddDefaults(null)
     setDetailAsset(null)
     toast.showToast(editingAsset ? `«${editingAsset.name}» actualizado.` : `Bien guardado en ${getCategoryInfo(category).label}.`, { kind: 'success' })
     const target = activeCollection ?? categoryCollection(category)
@@ -625,7 +685,9 @@ export default function CollectionsPage() {
           )}
           <button onClick={handleOpenAddModal} className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-teal-500/10 transition hover:bg-teal-600">
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-            {isNumismaticaCollection ? 'Añadir moneda o medalla' : 'Añadir bien'}
+            {selectedAlbumSeed
+              ? `Añadir a ${selectedAlbumLabel}`
+              : isNumismaticaCollection ? 'Añadir moneda o medalla' : 'Añadir bien'}
           </button>
         </div>
       </div>
@@ -921,6 +983,16 @@ export default function CollectionsPage() {
                   ▤ {selectedAlbumLabel} <span aria-hidden="true">✕</span>
                 </button>
               )}
+              {selectedAlbum !== 'all' && selectedAlbumSeed && (
+                <button
+                  type="button"
+                  onClick={handleOpenAddModal}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 font-semibold text-slate-200 transition hover:border-teal-600 hover:text-teal-200"
+                  title={`Añadir una pieza a ${selectedAlbumLabel} con el siguiente número`}
+                >
+                  ＋ Añadir pieza
+                </button>
+              )}
             </span>
             <span className="flex items-center gap-3">
               <button
@@ -954,7 +1026,7 @@ export default function CollectionsPage() {
           ) : view === 'albums' ? (
             <div className="grid gap-4 desktop:grid-cols-3 wide:grid-cols-4">
               {albumCards.map((container) => (
-                <AlbumCard key={container.key} container={container} onOpen={openAlbum} />
+                <AlbumCard key={container.key} container={container} onOpen={openAlbum} onRename={setAlbumToRename} />
               ))}
             </div>
           ) : view === 'grid' ? (
@@ -1002,11 +1074,18 @@ export default function CollectionsPage() {
         owners={owners.map((owner) => owner.name)}
         defaultOwner={defaultOwner}
         defaultCategory={defaultCategory}
+        newAssetDefaults={editingAsset ? null : addDefaults}
         storageUsedBytes={storageUsage.imageBytes}
         storageFreeBytes={Math.max(0, STORAGE_NO_COST_STORAGE_BYTES - storageUsage.pdfBytes - storageUsage.imageBytes - storageUsage.documentBytes)}
         numismaticaSuggestions={numismaticaSuggestions}
         onClose={handleCloseAssetModal}
         onSaved={handleAssetSaved}
+      />
+
+      <RenameAlbumModal
+        album={albumToRename}
+        onClose={() => setAlbumToRename(null)}
+        onRename={handleRenameAlbum}
       />
 
       <ConfirmModal
@@ -1032,7 +1111,7 @@ const filterInputClass = 'w-full rounded-xl border border-slate-700 bg-slate-950
  * las miniaturas siguen pendientes y cargar la foto completa de 100 álbumes
  * dispararía el egress de Storage.
  */
-function AlbumCard({ container, onOpen }: { container: AssetAlbum; onOpen: (container: AssetAlbum) => void }) {
+function AlbumCard({ container, onOpen, onRename }: { container: AssetAlbum; onOpen: (container: AssetAlbum) => void; onRename: (container: AssetAlbum) => void }) {
   const money = useMoney()
   const icon = container.medals > container.coins ? '🏅' : '🪙'
   const chips = Array.from(new Set([...container.countries.slice(0, 2), ...container.eras.slice(0, 1)]))
@@ -1042,49 +1121,68 @@ function AlbumCard({ container, onOpen }: { container: AssetAlbum; onOpen: (cont
       ? `${container.medals} medalla(s)`
       : `${container.coins} moneda(s)`
   const pageLabel = container.isPaged
-    ? `${container.pageCount} hoja${container.pageCount === 1 ? '' : 's'}`
+    ? `${container.pageCount} ${container.pageUnit === 'bandeja'
+      ? (container.pageCount === 1 ? 'bandeja' : 'bandejas')
+      : container.pageUnit === 'hoja'
+        ? (container.pageCount === 1 ? 'hoja' : 'hojas')
+        : (container.pageCount === 1 ? 'página' : 'páginas')}`
     : ''
 
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(container)}
-      aria-label={`Ver el álbum ${container.label}`}
-      title={container.label}
-      className="group flex h-full w-full flex-col rounded-2xl border border-slate-700 bg-slate-900 p-5 text-left shadow-sm transition hover:border-teal-500 hover:bg-slate-900/80 focus:outline-none focus:ring-2 focus:ring-teal-500"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-950 text-2xl ring-1 ring-teal-900" aria-hidden="true">
-          {icon}
-        </span>
-        <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-semibold text-teal-200">
-          {container.count} pieza{container.count === 1 ? '' : 's'}
-        </span>
-      </div>
-
-      <h4 className="mt-3 break-words text-sm font-bold leading-snug text-slate-100">{container.label}</h4>
-      <p className="mt-1 text-[11px] text-slate-500">
-        {[typeLabel, pageLabel].filter(Boolean).join(' · ')}
-      </p>
-
-      {chips.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {chips.map((chip) => (
-            <span key={chip} className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] text-slate-400">
-              {chip}
+    <div className="group relative flex h-full flex-col rounded-2xl border border-slate-700 bg-slate-900 p-5 text-left shadow-sm transition hover:border-teal-500 hover:bg-slate-900/80">
+      {/* Botón estirado: toda la tarjeta abre el álbum, salvo el renombrado. */}
+      <button
+        type="button"
+        onClick={() => onOpen(container)}
+        aria-label={`Ver el álbum ${container.label}`}
+        title={container.label}
+        className="absolute inset-0 z-0 rounded-2xl focus:outline-none focus:ring-2 focus:ring-teal-500"
+      />
+      <div className="pointer-events-none relative z-10 flex h-full flex-col">
+        <div className="flex items-start justify-between gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-950 text-2xl ring-1 ring-teal-900" aria-hidden="true">
+            {icon}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-semibold text-teal-200">
+              {container.count} pieza{container.count === 1 ? '' : 's'}
             </span>
-          ))}
+            <button
+              type="button"
+              onClick={() => onRename(container)}
+              className="pointer-events-auto rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-xs text-slate-400 transition hover:border-teal-600 hover:text-teal-200"
+              title="Renombrar álbum"
+              aria-label={`Renombrar el álbum ${container.label}`}
+            >
+              ✎
+            </button>
+          </span>
         </div>
-      )}
 
-      <div className="mt-auto flex items-end justify-between gap-2 border-t border-slate-800 pt-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Valoración</p>
-          <p className="text-sm font-bold text-emerald-400">{money.formatEuro(container.value)}</p>
+        <h4 className="mt-3 break-words text-sm font-bold leading-snug text-slate-100">{container.label}</h4>
+        <p className="mt-1 text-[11px] text-slate-500">
+          {[typeLabel, pageLabel].filter(Boolean).join(' · ')}
+        </p>
+
+        {chips.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {chips.map((chip) => (
+              <span key={chip} className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] text-slate-400">
+                {chip}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-auto flex items-end justify-between gap-2 border-t border-slate-800 pt-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Valoración</p>
+            <p className="text-sm font-bold text-emerald-400">{money.formatEuro(container.value)}</p>
+          </div>
+          <span className="text-[11px] font-semibold text-teal-300 transition group-hover:text-teal-200">Ver piezas →</span>
         </div>
-        <span className="text-[11px] font-semibold text-teal-300 transition group-hover:text-teal-200">Ver piezas →</span>
       </div>
-    </button>
+    </div>
   )
 }
 
