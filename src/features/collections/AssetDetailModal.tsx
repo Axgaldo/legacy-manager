@@ -12,6 +12,7 @@ import {
   coinValue,
   conservationTone,
   hasValue,
+  inventoryNumber,
   isMedal,
   locationLabel,
   normalizeUiText,
@@ -331,7 +332,7 @@ export default function AssetDetailModal({
                 <Field label="Peso" value={asset.weight_grams ? `${asset.weight_grams} g` : ''} />
                 <Field label="Diámetro" value={asset.diameter_mm ? `${asset.diameter_mm} mm` : ''} />
                 <Field label="Catálogo" value={asset.catalog_reference} />
-                <Field label="Nº inventario" value={asset.inventory_number} />
+                <Field label="Nº inventario" value={inventoryNumber(asset)} />
                 <Field label="Ubicación" value={locationLabel(asset)} />
                 <Field label="Motivo" value={asset.medal_motive} />
                 <Field label="Autor / marca" value={asset.brandOrAuthor} />

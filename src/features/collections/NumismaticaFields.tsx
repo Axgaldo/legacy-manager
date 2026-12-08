@@ -468,6 +468,20 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
         </>
       ) : (
         <>
+          <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Ubicación en el contenedor</h4>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Álbum, estuche, maleta o bandeja donde vive la pieza. El número es su posición dentro del contenedor; se escribe sin #.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <SuggestionField aiFields={aiFields} field="case_location" label="Archivador / estuche" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Estuche 1 · Bandeja 2" hint="Si tiene hojas o bandejas, escribe el contenedor y la página." />
+              <SuggestionField aiFields={aiFields} field="inventory_number" label="Nº de inventario / posición" values={values} onChange={onChange} noSuggestions placeholder="Ej: 78" hint="Solo el número, sin #. Es la posición dentro del contenedor." />
+              <SuggestionField aiFields={aiFields} field="added_date" label="Fecha de registro" type="date" values={values} onChange={onChange} />
+            </div>
+          </section>
+
           <YearFields values={values} onChange={onChange} onAutoFill={onAutoFill} aiFields={aiFields} />
 
           <section className="space-y-3">
@@ -533,8 +547,7 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
               <section className="space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Datos específicos</h4>
                 <p className="text-[11px] text-slate-500">Datos que no aparecen en todas las piezas; por eso no están arriba con los más frecuentes.</p>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <SuggestionField aiFields={aiFields} field="inventory_number" label="Nº de inventario" values={values} onChange={onChange} noSuggestions placeholder="Ej: 78" hint="Número local del álbum, estuche o bandeja." />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <SuggestionField aiFields={aiFields} field="catalog_reference" label="Código de catálogo" values={values} onChange={onChange} noSuggestions placeholder="Ej: CS-5, CC-154, AB-442…" />
                   <SuggestionField aiFields={aiFields} field="weight_grams" label="Peso" values={values} onChange={onChange} noSuggestions placeholder="Ej: 3,5 g" />
                   <SuggestionField aiFields={aiFields} field="diameter_mm" label="Diámetro" values={values} onChange={onChange} noSuggestions placeholder="Ej: 27 mm" />
@@ -559,15 +572,6 @@ export function NumismaticaFields({ values, onChange, suggestions, namePreview, 
                   <SuggestionField aiFields={aiFields} field="reference_book" label="Libro de referencia" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Cayón 2001, Calicó 2019…" />
                   <SuggestionField aiFields={aiFields} field="reference_book_value" label="Valoración del libro en € (editable)" type="number" step="0.01" values={values} onChange={onChange} placeholder="0,00" />
                   <MoneyField amountField="reference_book_value_original" currencyField="reference_book_currency" label="Valoración del libro (importe original)" values={values} onChange={onChange} placeholder="Ej: 10.000" hint="Si el catálogo está en pesetas, elige ESP." />
-                </div>
-              </section>
-
-              <section className="space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Ubicación y registro</h4>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <SuggestionField aiFields={aiFields} field="case_location" label="Archivador / estuche" values={values} onChange={onChange} suggestions={suggestions} placeholder="Ej: Estuche A, Carpeta 3…" />
-                  <SuggestionField aiFields={aiFields} field="case_number" label="Número de posición" values={values} onChange={onChange} placeholder="Ej: #12" />
-                  <SuggestionField aiFields={aiFields} field="added_date" label="Fecha de registro" type="date" values={values} onChange={onChange} />
                 </div>
               </section>
             </div>

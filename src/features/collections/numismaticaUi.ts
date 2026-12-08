@@ -197,11 +197,23 @@ export function detailLabel(asset: AssetItem): string {
   return parts.filter(Boolean).join(' · ') || '—'
 }
 
+/** Normaliza un número de posición: sin almohadilla, sin espacios sobrantes. */
+export function normalizePosition(value?: string | null): string {
+  return (value ?? '').trim().replace(/^#\s*/, '').trim()
+}
+
 /** Sixth list column: contenedor for coins, origen for the rest. */
 export function locationLabel(asset: AssetItem): string {
   if (isMedal(asset)) return asset.medal_location || '—'
   if (!isNumismaticaAsset(asset)) return asset.placeOfOrigin?.trim() || '—'
-  const storage = [asset.case_location, asset.case_number].filter((part): part is string => Boolean(part?.trim())).join(' · ')
+  const inventory = normalizePosition(asset.inventory_number)
+  const legacyPosition = normalizePosition(asset.case_number)
+  // `case_number` era el mismo dato que el inventario; solo se muestra aparte
+  // cuando aporta algo distinto (fichas antiguas).
+  const extraPosition = legacyPosition && legacyPosition !== inventory ? legacyPosition : ''
+  const storage = [asset.case_location, extraPosition]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(' · ')
   return storage || '—'
 }
 
@@ -213,7 +225,7 @@ export function containerLabel(asset: AssetItem): string {
 
 /** Número del archivador: usa el inventario y, si no hay, el hueco del contenedor. */
 export function inventoryNumber(asset: AssetItem): string {
-  return asset.inventory_number?.trim() || asset.case_number?.trim() || ''
+  return normalizePosition(asset.inventory_number) || normalizePosition(asset.case_number)
 }
 
 export function inventorySortValue(asset: AssetItem): number {

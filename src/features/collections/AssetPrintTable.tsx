@@ -1,6 +1,6 @@
 import { AssetItem } from '@/types'
 import { useMoney } from '@/features/privacy/money'
-import { coinValue, detailLabel, locationLabel, yearLabel } from './numismaticaUi'
+import { coinValue, detailLabel, inventoryNumber, locationLabel, yearLabel } from './numismaticaUi'
 
 /**
  * Tabla que solo existe para imprimir. En pantalla está oculta; las reglas de
@@ -55,7 +55,7 @@ export default function AssetPrintTable({
           {assets.map((asset) => (
             <tr key={asset.id} className="break-inside-avoid">
               <td className="border border-slate-300 px-1.5 py-0.5 whitespace-nowrap">
-                {asset.inventory_number || asset.case_number || '—'}
+                {inventoryNumber(asset) || '—'}
               </td>
               <td className="border border-slate-300 px-1.5 py-0.5">
                 {asset.name}

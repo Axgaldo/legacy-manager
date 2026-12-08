@@ -27,12 +27,21 @@ import {
   parseYearRangeText,
   roundEuro,
 } from './numismaticaMeta'
+import { normalizePosition } from './numismaticaUi'
 
 const QUICK_TAGS = ['ORO', 'PLATA', 'COBRE', 'BRONCE', 'ACERO', 'MADERA', 'CUERO', 'PLÁSTICO', 'ÉPOCA ROMANA', 'EDAD MEDIA', 'SIGLO XVIII', 'SIGLO XIX', 'SIGLO XX', 'ESPAÑA', 'CARLOS IV', 'FELIPE II', 'TRAJANO', 'EXCELENTE', 'BUEN ESTADO']
 const NUMISMATICA_QUICK_TAGS = ['RARA', 'ESCASA', 'S/C', 'AGUJERO', 'CANTO ESTRIADO', 'INVERTIDA', 'VARIANTE', 'DEFECTO', 'REPASADA', 'CONJUNTO', 'MBC', 'EBC']
 const MATERIAL_TAGS = ['ORO', 'PLATA', 'COBRE', 'BRONCE', 'ACERO', 'MADERA', 'CUERO', 'PLÁSTICO']
 const inputClass = 'w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20'
 const AI_FIELD_CLASS = 'border-amber-500/70 ring-2 ring-amber-500/30 bg-amber-950/10'
+
+export interface AssetModalDefaults {
+  albumLabel?: string
+  container?: string
+  inventoryNumber?: string
+  country?: string
+  numismaticaType?: 'moneda' | 'medalla'
+}
 
 interface AssetModalProps {
   isOpen: boolean
@@ -41,6 +50,8 @@ interface AssetModalProps {
   owners: string[]
   defaultOwner: string
   defaultCategory?: AssetCategory
+  /** Datos de partida al añadir una pieza desde un álbum o contenedor. */
+  newAssetDefaults?: AssetModalDefaults | null
   storageUsedBytes: number
   storageFreeBytes: number
   numismaticaSuggestions?: Record<string, string[]>
@@ -163,7 +174,7 @@ function buildNumismaticaData(asset: AssetItem): Record<string, string> {
     mint_mark: asset.mint_mark || '',
     weight_grams: asset.weight_grams || '',
     diameter_mm: asset.diameter_mm || '',
-    inventory_number: asset.inventory_number || '',
+    inventory_number: normalizePosition(asset.inventory_number || asset.case_number),
     catalog_reference: asset.catalog_reference || '',
     manufacturing_place: asset.manufacturing_place || '',
     case_location: asset.case_location || '',
@@ -220,6 +231,7 @@ export default function AssetModal({
   owners,
   defaultOwner,
   defaultCategory = 'objetos',
+  newAssetDefaults,
   storageUsedBytes,
   storageFreeBytes,
   numismaticaSuggestions,
@@ -305,7 +317,20 @@ export default function AssetModal({
       setAcquisitionPrice('')
       setNotes('')
       setPhotos([])
-      setNumismaticaData({ ...emptyNumismaticaData(), added_date: new Date().toISOString().slice(0, 10) })
+      const seededNumismatica: Record<string, string> = {
+        ...emptyNumismaticaData(),
+        added_date: new Date().toISOString().slice(0, 10),
+      }
+      if (newAssetDefaults?.container) {
+        seededNumismatica.case_location = newAssetDefaults.container
+        seededNumismatica.medal_location = newAssetDefaults.container
+      }
+      if (newAssetDefaults?.inventoryNumber) {
+        seededNumismatica.inventory_number = normalizePosition(newAssetDefaults.inventoryNumber)
+      }
+      if (newAssetDefaults?.country) seededNumismatica.country = newAssetDefaults.country
+      if (newAssetDefaults?.numismaticaType) seededNumismatica.numismatica_type = newAssetDefaults.numismaticaType
+      setNumismaticaData(seededNumismatica)
       return
     }
 
@@ -329,7 +354,7 @@ export default function AssetModal({
     setNotes(assetToEdit.notes || '')
     setPhotos(assetToEdit.photos || [])
     setNumismaticaData(buildNumismaticaData(assetToEdit))
-  }, [assetToEdit, defaultCategory, isOpen, resolveName])
+  }, [assetToEdit, defaultCategory, isOpen, resolveName, newAssetDefaults])
 
   if (!isOpen) return null
 
@@ -343,6 +368,7 @@ export default function AssetModal({
 
   const handleNumismaticaChange = (field: string, value: string) => {
     const next = { ...numismaticaData, [field]: value }
+    if (field === 'inventory_number') next[field] = value.replace(/^#\s*/, '')
 
     const conversion = CURRENCY_CONVERSIONS[field]
     if (conversion) {
@@ -540,6 +566,7 @@ export default function AssetModal({
     const nominalValue = parseNumber(num.value)
     const purchasePrice = parseNumber(num.purchase_price)
     const medalYear = parseNumber(num.medal_year)
+    const inventoryPosition = isNumismatica ? normalizePosition(num.inventory_number || num.case_number) : ''
     const medalSize = num.medal_size_mm.trim()
     const rangeMode = num.year_mode === 'range'
     const coinPrimaryYear = getPrimaryYearFromValues(num) ?? assetToEdit?.year
@@ -623,10 +650,12 @@ export default function AssetModal({
       mint_mark: isMedalAsset ? undefined : isNumismatica ? num.mint_mark.trim() : (assetToEdit?.mint_mark ?? ''),
       weight_grams: isNumismatica ? num.weight_grams.trim() : (assetToEdit?.weight_grams ?? ''),
       diameter_mm: isMedalAsset ? undefined : isNumismatica ? num.diameter_mm.trim() : (assetToEdit?.diameter_mm ?? ''),
-      inventory_number: isNumismatica ? num.inventory_number.trim() : (assetToEdit?.inventory_number ?? ''),
+      inventory_number: isNumismatica ? inventoryPosition : (assetToEdit?.inventory_number ?? ''),
       catalog_reference: isNumismatica ? num.catalog_reference.trim() : (assetToEdit?.catalog_reference ?? ''),
       case_location: isMedalAsset ? undefined : isNumismatica ? num.case_location.trim() : (assetToEdit?.case_location ?? ''),
-      case_number: isMedalAsset ? undefined : isNumismatica ? num.case_number.trim() : (assetToEdit?.case_number ?? ''),
+      // `case_number` era un duplicado del inventario; se iguala para no dejar
+      // valores viejos con «#» en fichas que se vuelven a guardar.
+      case_number: isNumismatica ? inventoryPosition : (assetToEdit?.case_number ?? ''),
       added_date: isNumismatica
         ? (num.added_date || assetToEdit?.added_date || toDateInput(assetToEdit?.createdAt) || new Date().toISOString().slice(0, 10))
         : assetToEdit?.added_date,
@@ -671,6 +700,19 @@ export default function AssetModal({
         </div>
 
         {errorMsg && <p role="alert" className="mb-4 rounded-xl border border-red-900 bg-red-950/50 p-3 text-sm text-red-300">{errorMsg}</p>}
+
+        {!assetToEdit && newAssetDefaults && (newAssetDefaults.albumLabel || newAssetDefaults.container) && (
+          <div className="mb-4 rounded-xl border border-teal-900 bg-teal-950/40 px-3 py-2 text-xs text-teal-200">
+            <span className="font-semibold">Añadir a {newAssetDefaults.albumLabel || newAssetDefaults.container}</span>
+            {newAssetDefaults.container && (
+              <span className="text-teal-300/80"> · contenedor «{newAssetDefaults.container}»</span>
+            )}
+            {newAssetDefaults.inventoryNumber && (
+              <span className="text-teal-300/80"> · siguiente número {newAssetDefaults.inventoryNumber}</span>
+            )}
+            <span className="text-slate-400">. Puedes cambiarlo antes de guardar.</span>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
           <div className="space-y-5 lg:col-start-1 lg:row-start-1">
