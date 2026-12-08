@@ -567,6 +567,11 @@ export default function AssetModal({
     const purchasePrice = parseNumber(num.purchase_price)
     const medalYear = parseNumber(num.medal_year)
     const inventoryPosition = isNumismatica ? normalizePosition(num.inventory_number || num.case_number) : ''
+    const originalInventory = normalizePosition(assetToEdit?.inventory_number)
+    const originalPosition = normalizePosition(assetToEdit?.case_number)
+    // Si una ficha antigua tenía una posición realmente distinta del inventario,
+    // se conserva al guardar para no perder ese dato.
+    const keepLegacyPosition = Boolean(originalInventory && originalPosition && originalPosition !== originalInventory)
     const medalSize = num.medal_size_mm.trim()
     const rangeMode = num.year_mode === 'range'
     const coinPrimaryYear = getPrimaryYearFromValues(num) ?? assetToEdit?.year
@@ -655,7 +660,11 @@ export default function AssetModal({
       case_location: isMedalAsset ? undefined : isNumismatica ? num.case_location.trim() : (assetToEdit?.case_location ?? ''),
       // `case_number` era un duplicado del inventario; se iguala para no dejar
       // valores viejos con «#» en fichas que se vuelven a guardar.
-      case_number: isNumismatica ? inventoryPosition : (assetToEdit?.case_number ?? ''),
+      case_number: isNumismatica
+        ? (isMedalAsset
+          ? (assetToEdit?.case_number ?? '')
+          : keepLegacyPosition ? (assetToEdit?.case_number ?? '') : inventoryPosition)
+        : (assetToEdit?.case_number ?? ''),
       added_date: isNumismatica
         ? (num.added_date || assetToEdit?.added_date || toDateInput(assetToEdit?.createdAt) || new Date().toISOString().slice(0, 10))
         : assetToEdit?.added_date,

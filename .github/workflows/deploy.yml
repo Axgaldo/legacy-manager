@@ -9,6 +9,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 
 concurrency:
   group: 'pages'
@@ -51,6 +52,34 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: './dist'
+
+      # GitHub ha fallado de forma intermitente al desplegar justo después de
+      # subir el artefacto («No artifacts named github-pages»). Se comprueba
+      # que el artefacto ya es visible antes de llamar a deploy-pages.
+      - name: Wait for Pages artifact
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const artifactName = 'github-pages'
+            for (let attempt = 1; attempt <= 12; attempt++) {
+              try {
+                const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  run_id: context.runId,
+                  per_page: 100,
+                })
+                const artifact = data.artifacts.find((item) => item.name === artifactName && !item.expired)
+                if (artifact) {
+                  core.info(`Pages artifact ready: ${artifact.id}`)
+                  return
+                }
+              } catch (error) {
+                core.warning(`Artifact check ${attempt} failed: ${error.message}`)
+              }
+              await new Promise((resolve) => setTimeout(resolve, 5000))
+            }
+            core.setFailed('The github-pages artifact was not available after 60 seconds. Re-run the deployment.')
 
       - name: Deploy to GitHub Pages
         id: deployment
