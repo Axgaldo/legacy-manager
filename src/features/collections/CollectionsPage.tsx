@@ -620,7 +620,9 @@ export default function CollectionsPage() {
     setDetailAsset(null)
     toast.showToast(editingAsset ? `«${editingAsset.name}» actualizado.` : `Bien guardado en ${getCategoryInfo(category).label}.`, { kind: 'success' })
     const target = activeCollection ?? categoryCollection(category)
-    navigate(`/bienes/categoria/${target}${listQuerySuffix}`, { replace: Boolean(routeAssetSlug) })
+    // Al guardar no se añade otra entrada de historial: así «Atrás» sigue
+    // quitando el filtro del álbum en vez de pasar por una URL idéntica.
+    navigate(`/bienes/categoria/${target}${listQuerySuffix}`, { replace: true })
   }
 
   const handleConfirmDelete = async () => {
